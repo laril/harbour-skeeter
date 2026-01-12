@@ -7,7 +7,9 @@ BackgroundItem {
 
     property bool debug: false
 
-    height: contentColumn.height + Theme.paddingMedium * 2
+    // Guard against null model during destruction
+    height: model ? contentColumn.height + Theme.paddingMedium * 2 : 0
+    visible: model !== null
 
     Column {
         id: contentColumn
@@ -231,9 +233,11 @@ BackgroundItem {
                         MouseArea {
                             anchors.fill: parent
                             onClicked: {
-                                pageStack.push(Qt.resolvedUrl("../ProfilePage.qml"), {
-                                    actor: model.author_did
-                                })
+                                if (model && model.author_did) {
+                                    pageStack.push(Qt.resolvedUrl("../ProfilePage.qml"), {
+                                        actor: model.author_did
+                                    })
+                                }
                             }
                         }
                     }

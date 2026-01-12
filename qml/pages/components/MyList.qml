@@ -16,6 +16,7 @@ SilicaListView {
     property variant params: ({})
     property bool autoLoadMore: true
     property bool loadStarted: false
+    property bool refreshInProgress: false
     property int scrollOffset
     property bool notifier: false
     property bool reachedEnd: false
@@ -108,7 +109,9 @@ SilicaListView {
 
     delegate: Loader {
         id: delegateLoader
-        width: parent.width
+        width: parent ? parent.width : 0
+        // Only load component when model data is valid
+        active: model !== undefined && model !== null && typeof model.id === "string" && model.id.length > 0
         sourceComponent: notifier ? notificationDelegate : postDelegate
 
         // Pass model data to loaded component
@@ -118,16 +121,16 @@ SilicaListView {
     Component {
         id: postDelegate
         VisualContainer {
-            // Access model through parent Loader
-            property var model: parent.itemModel
+            // Access model through parent Loader with null guard
+            property var model: parent ? parent.itemModel : null
         }
     }
 
     Component {
         id: notificationDelegate
         NotificationItem {
-            // Access model through parent Loader
-            property var model: parent.itemModel
+            // Access model through parent Loader with null guard
+            property var model: parent ? parent.itemModel : null
         }
     }
 
@@ -140,9 +143,12 @@ SilicaListView {
     }
 
     onCountChanged: {
-        if (debug) console.log("count changed on: " + title)
-        // Don't auto-load if WorkerScript isn't ready yet
-        if (count === 0 && workerReady) {
+        if (debug) console.log("count changed on: " + title + " count=" + count)
+        // Don't auto-load if:
+        // - WorkerScript isn't ready yet
+        // - Refresh is already in progress
+        // - We've already loaded once (prevents spurious reloads during model updates)
+        if (count === 0 && workerReady && !refreshInProgress && !hasLoadedOnce) {
             loadData("prepend")
             timeoutTimer.start()
         }
@@ -192,13 +198,20 @@ SilicaListView {
             if (messageObject.error) {
                 if (debug) console.log("Error: " + JSON.stringify(messageObject.error))
                 loadStarted = false
+                refreshResetTimer.restart()
                 return
             }
 
-            if (debug) console.log(JSON.stringify(messageObject))
+            if (debug) console.log("onMessage: " + JSON.stringify(messageObject))
 
             if (messageObject.success) {
                 loadStarted = false
+
+                // Handle notifications - model updates happen here on UI thread
+                // to avoid race conditions with WorkerScript
+                if (messageObject.action === "getNotifications" && messageObject.items) {
+                    updateNotificationModel(messageObject.items, messageObject.mode)
+                }
 
                 // Update cursor for pagination
                 if (messageObject.cursor) {
@@ -217,6 +230,9 @@ SilicaListView {
                 if (notifier && messageObject.mode === "prepend") {
                     // TODO: Implement notification firing
                 }
+
+                // Delay refresh reset to allow model updates to settle
+                refreshResetTimer.restart()
             }
         }
     }
@@ -230,6 +246,14 @@ SilicaListView {
             console.log(title + " workerReadyTimer fired - setting workerReady=true")
             workerReady = true
         }
+    }
+
+    // Allow model updates to settle before clearing refresh guard.
+    Timer {
+        id: refreshResetTimer
+        interval: 1
+        repeat: false
+        onTriggered: refreshInProgress = false
     }
 
     Timer {
@@ -277,6 +301,10 @@ SilicaListView {
             p.ids = ids
         }
 
+        if (mode === "prepend") {
+            refreshInProgress = true
+        }
+
         var msg = {
             action: type,
             params: p,
@@ -290,5 +318,74 @@ SilicaListView {
             worker.sendMessage(msg)
             console.log(title + " message sent to worker")
         }
+    }
+
+    // Pending notification items for deferred update
+    property var pendingNotificationItems: null
+    property string pendingNotificationMode: ""
+
+    // Timer to defer notification model update (avoids synchronous binding issues)
+    Timer {
+        id: notificationUpdateTimer
+        interval: 1
+        repeat: false
+        onTriggered: {
+            performNotificationModelUpdate()
+        }
+    }
+
+    // Update notification model on UI thread to avoid WorkerScript race conditions
+    function updateNotificationModel(items, mode) {
+        if (!items || items.length === 0) {
+            console.log("updateNotificationModel: no items to add")
+            return
+        }
+
+        console.log("updateNotificationModel: scheduling update for " + items.length + " items, mode=" + mode)
+
+        // Store items and defer the actual update
+        pendingNotificationItems = items
+        pendingNotificationMode = mode
+        notificationUpdateTimer.restart()
+    }
+
+    // Perform the actual model update (called from timer)
+    function performNotificationModelUpdate() {
+        var items = pendingNotificationItems
+        var mode = pendingNotificationMode
+        pendingNotificationItems = null
+        pendingNotificationMode = ""
+
+        if (!items || items.length === 0) {
+            console.log("performNotificationModelUpdate: no items")
+            return
+        }
+
+        console.log("performNotificationModelUpdate: " + items.length + " items, mode=" + mode)
+
+        if (mode === "prepend") {
+            // For prepend (refresh), clear and rebuild
+            mdl.clear()
+            for (var j = 0; j < items.length; j++) {
+                mdl.append(items[j])
+            }
+        } else {
+            // Build set of existing IDs for deduplication
+            var existingIds = {}
+            for (var i = 0; i < mdl.count; i++) {
+                var item = mdl.get(i)
+                if (item && item.id) {
+                    existingIds[item.id] = true
+                }
+            }
+            // For append, add new items at the end (skip duplicates)
+            for (var k = 0; k < items.length; k++) {
+                if (!existingIds[items[k].id]) {
+                    mdl.append(items[k])
+                }
+            }
+        }
+
+        console.log("performNotificationModelUpdate: model now has " + mdl.count + " items")
     }
 }

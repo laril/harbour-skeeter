@@ -302,25 +302,15 @@ function finishNotifications(msg, items, response) {
     // Group notifications by subject_uri for likes and reposts
     var groupedItems = groupNotifications(items);
 
-    if (msg.model) {
-        // For refresh (prepend), clear and rebuild to handle regrouping
-        if (msg.mode === "prepend") {
-            msg.model.clear();
-        }
-
-        // Add all items
-        for (var i = 0; i < groupedItems.length; i++) {
-            msg.model.append(groupedItems[i]);
-        }
-
-        // Single sync after all modifications
-        msg.model.sync();
-    }
+    // IMPORTANT: Don't modify the model from WorkerScript for notifications
+    // This causes race conditions with QML bindings. Instead, send the data back
+    // and let QML update the model on the UI thread.
 
     WorkerScript.sendMessage({
         action: msg.action,
         success: true,
         cursor: response ? response.cursor : null,
+        items: groupedItems,  // Send items back to QML
         itemsCount: groupedItems.length,
         mode: msg.mode
     });

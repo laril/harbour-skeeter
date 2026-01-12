@@ -8,6 +8,9 @@ BackgroundItem {
     property bool debug: false
     property int charLimit: 300
 
+    // Guard against null model during destruction
+    visible: model !== null && !isCollapsed
+
     // Thread continuation: hide avatar/author for posts after the first in a thread
     property bool isThreadContinuation: model && typeof model.thread_position === "number" && model.thread_position > 1
     property bool isInThread: model && typeof model.thread_total === "number" && model.thread_total > 1
@@ -16,16 +19,14 @@ BackgroundItem {
     property bool isCollapsed: model && typeof model.is_collapsed === "boolean" && model.is_collapsed
     property int collapsedCount: model && typeof model.collapsed_count === "number" ? model.collapsed_count : 0
 
-    // Hide collapsed posts entirely
-    visible: !isCollapsed
-
     signal send(string notice)
     signal navigateTo(string link)
 
     RemorseItem { id: remorseDelete }
 
     height: {
-        if (!model) return 0
+        // Guard against null model during destruction
+        if (!model || model === null) return 0
         // Collapsed posts are hidden (height 0)
         if (isCollapsed) return 0
         // Thread continuation posts: minimal spacing
