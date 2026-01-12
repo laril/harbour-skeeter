@@ -1,0 +1,657 @@
+import QtQuick 2.2
+import Sailfish.Silica 1.0
+import "../../lib/API.js" as Logic
+
+BackgroundItem {
+    id: delegate
+
+    property bool debug: false
+    property int charLimit: 300
+
+    signal send(string notice)
+    signal navigateTo(string link)
+
+    RemorseItem { id: remorseDelete }
+
+    height: {
+        if (!model) return 0
+        return contentColumn.height + Theme.paddingLarge + mnu.height
+    }
+
+    Column {
+        id: contentColumn
+        width: parent.width
+        spacing: Theme.paddingSmall
+
+        // Repost indicator
+        Item {
+            id: repostIndicator
+            visible: model && model.type === "repost" && typeof model.repost_by_handle === "string" && model.repost_by_handle.length > 0
+            width: parent.width
+            height: visible ? Theme.itemSizeExtraSmall : 0
+
+            Row {
+                anchors {
+                    left: parent.left
+                    leftMargin: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingMedium
+                    verticalCenter: parent.verticalCenter
+                }
+                spacing: Theme.paddingSmall
+
+                Icon {
+                    source: "image://theme/icon-s-retweet"
+                    width: Theme.iconSizeExtraSmall
+                    height: width
+                    color: Theme.secondaryColor
+                }
+
+                Label {
+                    text: model ? qsTr("Reposted by %1").arg(model.repost_by_display_name || model.repost_by_handle || "") : ""
+                    font.pixelSize: Theme.fontSizeTiny
+                    color: Theme.secondaryColor
+                }
+            }
+        }
+
+        // Notification type indicator (for notifications list)
+        Item {
+            id: notificationIndicator
+            visible: model && (model.type === "like" || model.type === "follow" || model.type === "quote")
+            width: parent.width
+            height: visible ? Theme.itemSizeExtraSmall : 0
+
+            Row {
+                anchors {
+                    left: parent.left
+                    leftMargin: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingMedium
+                    verticalCenter: parent.verticalCenter
+                }
+                spacing: Theme.paddingSmall
+
+                Icon {
+                    source: {
+                        if (!model) return ""
+                        if (model.type === "like") return "image://theme/icon-s-favorite"
+                        if (model.type === "follow") return "image://theme/icon-s-certificates"
+                        if (model.type === "quote") return "image://theme/icon-s-edit"
+                        return ""
+                    }
+                    width: Theme.iconSizeExtraSmall
+                    height: width
+                    color: Theme.secondaryColor
+                }
+
+                Label {
+                    text: {
+                        if (!model) return ""
+                        var name = model.author_display_name || model.author_handle || ""
+                        if (model.type === "like") return qsTr("%1 liked your post").arg(name)
+                        if (model.type === "follow") return qsTr("%1 followed you").arg(name)
+                        if (model.type === "quote") return qsTr("%1 quoted you").arg(name)
+                        return ""
+                    }
+                    font.pixelSize: Theme.fontSizeTiny
+                    color: Theme.secondaryColor
+                }
+            }
+        }
+
+        // Main post content row
+        Row {
+            id: mainRow
+            width: parent.width
+            spacing: Theme.paddingMedium
+
+            Item { width: Theme.horizontalPageMargin; height: 1 }
+
+            // Avatar
+            Image {
+                id: avatar
+                width: Theme.iconSizeMedium
+                height: width
+                source: model && model.author_avatar ? model.author_avatar : ""
+                asynchronous: true
+                smooth: true
+                cache: true
+                sourceSize.width: width * 2
+                sourceSize.height: height * 2
+
+                onStatusChanged: {
+                    if (status === Image.Error)
+                        source = "image://theme/icon-m-contact"
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        pageStack.push(Qt.resolvedUrl("../ProfilePage.qml"), {
+                            actor: model.author_did
+                        })
+                    }
+                }
+            }
+
+            // Content column
+            Column {
+                id: postContent
+                width: parent.width - avatar.width - Theme.horizontalPageMargin * 2 - Theme.paddingMedium
+                spacing: Theme.paddingSmall
+
+                // Author header
+                Item {
+                    width: parent.width
+                    height: authorRow.height
+
+                    Row {
+                        id: authorRow
+                        width: parent.width - timeLabel.width - Theme.paddingSmall
+                        spacing: Theme.paddingSmall
+                        clip: true
+
+                        Label {
+                            id: authorName
+                            text: model ? (model.author_display_name || model.author_handle || "") : ""
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.bold: true
+                            color: Theme.highlightColor
+                            truncationMode: TruncationMode.Fade
+                        }
+
+                        Label {
+                            text: model ? ("@" + (model.author_handle || "")) : ""
+                            font.pixelSize: Theme.fontSizeTiny
+                            color: Theme.secondaryColor
+                            truncationMode: TruncationMode.Fade
+                            anchors.baseline: authorName.baseline
+                        }
+                    }
+
+                    Label {
+                        id: timeLabel
+                        anchors.right: parent.right
+                        anchors.verticalCenter: authorRow.verticalCenter
+                        text: model && model.created_at ? formatTime(model.created_at) : ""
+                        font.pixelSize: Theme.fontSizeTiny
+                        color: Theme.secondaryColor
+                    }
+                }
+
+                // Reply indicator
+                Row {
+                    visible: model && typeof model.reply_parent_author_handle === "string" && model.reply_parent_author_handle.length > 0
+                    spacing: Theme.paddingSmall
+
+                    Icon {
+                        source: "image://theme/icon-s-repost"
+                        width: Theme.iconSizeExtraSmall
+                        height: width
+                        color: Theme.secondaryColor
+                    }
+
+                    Label {
+                        text: qsTr("replying to @%1").arg(model ? (model.reply_parent_author_handle || "") : "")
+                        font.pixelSize: Theme.fontSizeTiny
+                        color: Theme.secondaryColor
+                    }
+                }
+
+                // Post content
+                Label {
+                    id: contentLabel
+                    width: parent.width
+                    text: model ? (model.content || model.text || "") : ""
+                    textFormat: Text.RichText
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall * appWindow.fontScale
+                    color: Theme.primaryColor
+                    linkColor: Theme.highlightColor
+
+                    onLinkActivated: {
+                        if (appWindow.openLinksInReader && link.indexOf("http") === 0) {
+                            pageStack.push(Qt.resolvedUrl("../ReaderPage.qml"), { articleUrl: link })
+                        } else if (typeof mainPage !== "undefined" && mainPage.onLinkActivated) {
+                            mainPage.onLinkActivated(link)
+                        } else {
+                            Qt.openUrlExternally(link)
+                        }
+                    }
+                }
+
+                // Media attachments
+                MediaBlock {
+                    id: mediaBlock
+                    visible: model && model.attachments && model.attachments.count > 0
+                    width: parent.width
+                    attachments: model && model.attachments ? model.attachments : []
+                }
+
+                // Link preview card
+                Item {
+                    id: linkPreview
+                    visible: model && typeof model.card_url === "string" && model.card_url.length > 0
+                    width: parent.width
+                    height: visible ? Theme.itemSizeLarge : 0
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: Theme.highlightBackgroundColor
+                        opacity: 0.2
+                        radius: Theme.paddingSmall
+                    }
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.margins: Theme.paddingSmall
+                        spacing: Theme.paddingSmall
+
+                        Image {
+                            id: cardImage
+                            visible: model && typeof model.card_image === "string" && model.card_image.length > 0
+                            width: visible ? Theme.itemSizeMedium : 0
+                            height: parent.height
+                            source: model && model.card_image ? model.card_image : ""
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                        }
+
+                        Column {
+                            width: parent.width - (cardImage.visible ? Theme.itemSizeMedium + Theme.paddingSmall : 0)
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            Label {
+                                text: model ? (model.card_title || "") : ""
+                                font.pixelSize: Theme.fontSizeTiny
+                                font.bold: true
+                                color: Theme.highlightColor
+                                truncationMode: TruncationMode.Fade
+                                width: parent.width
+                            }
+
+                            Label {
+                                text: model ? (model.card_description || "") : ""
+                                font.pixelSize: Theme.fontSizeTiny
+                                color: Theme.secondaryColor
+                                truncationMode: TruncationMode.Fade
+                                maximumLineCount: 2
+                                wrapMode: Text.Wrap
+                                width: parent.width
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (model && model.card_url) {
+                                if (appWindow.openLinksInReader) {
+                                    pageStack.push(Qt.resolvedUrl("../ReaderPage.qml"), { articleUrl: model.card_url })
+                                } else {
+                                    Qt.openUrlExternally(model.card_url)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Quote post
+                Item {
+                    id: quotedPost
+                    visible: model && typeof model.quote_uri === "string" && model.quote_uri.length > 0
+                    width: parent.width
+                    height: visible ? quoteColumn.height + Theme.paddingMedium : 0
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: Theme.highlightBackgroundColor
+                        opacity: 0.1
+                        radius: Theme.paddingSmall
+                        border.color: Theme.highlightColor
+                        border.width: 1
+                    }
+
+                    Column {
+                        id: quoteColumn
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            top: parent.top
+                            margins: Theme.paddingSmall
+                        }
+                        spacing: Theme.paddingSmall
+
+                        Row {
+                            spacing: Theme.paddingSmall
+
+                            Image {
+                                width: Theme.iconSizeSmall
+                                height: width
+                                source: model && model.quote_author_avatar ? model.quote_author_avatar : ""
+                                asynchronous: true
+                            }
+
+                            Label {
+                                text: model ? (model.quote_author_display_name || model.quote_author_handle || "") : ""
+                                font.pixelSize: Theme.fontSizeTiny
+                                font.bold: true
+                                color: Theme.highlightColor
+                            }
+
+                            Label {
+                                text: model ? ("@" + (model.quote_author_handle || "")) : ""
+                                font.pixelSize: Theme.fontSizeTiny
+                                color: Theme.secondaryColor
+                            }
+                        }
+
+                        Label {
+                            text: model ? (model.quote_text || "") : ""
+                            font.pixelSize: Theme.fontSizeTiny
+                            color: Theme.primaryColor
+                            wrapMode: Text.Wrap
+                            width: parent.width
+                            maximumLineCount: 3
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (model && model.quote_uri) {
+                                pageStack.push(Qt.resolvedUrl("../ConversationPage.qml"), {
+                                    postUri: model.quote_uri
+                                })
+                            }
+                        }
+                    }
+                }
+
+            }
+
+            Item { width: Theme.horizontalPageMargin; height: 1 }
+        }
+    }
+
+    onClicked: {
+        if (model && model.uri) {
+            pageStack.push(Qt.resolvedUrl("../ConversationPage.qml"), {
+                postUri: model.uri
+            })
+        }
+    }
+
+    onPressAndHold: {
+        if (model && model.uri) {
+            mnu.open(delegate)
+        }
+    }
+
+    // Context menu for post actions
+    ContextMenu {
+        id: mnu
+
+        MenuItem {
+            id: mnuLike
+            text: model && model.is_liked ? qsTr("Unlike") : qsTr("Like")
+            onClicked: toggleLike()
+
+            Icon {
+                id: icLike
+                source: model && model.is_liked ? "image://theme/icon-s-favorite" : "image://theme/icon-s-like"
+                color: model && model.is_liked ? Theme.primaryColor : Theme.highlightColor
+                width: Theme.iconSizeSmall
+                height: width
+                anchors {
+                    left: parent.left
+                    leftMargin: Theme.horizontalPageMargin
+                    verticalCenter: parent.verticalCenter
+                }
+            }
+
+            Label {
+                text: model && typeof model.like_count !== "undefined" ? model.like_count : 0
+                font.pixelSize: Theme.fontSizeSmall
+                color: model && model.is_liked ? Theme.primaryColor : Theme.highlightColor
+                anchors {
+                    left: icLike.right
+                    leftMargin: Theme.paddingMedium
+                    verticalCenter: parent.verticalCenter
+                }
+            }
+        }
+
+        MenuItem {
+            id: mnuRepost
+            text: model && model.is_reposted ? qsTr("Undo repost") : qsTr("Repost")
+            onClicked: toggleRepost()
+
+            Icon {
+                id: icRepost
+                source: "image://theme/icon-s-retweet"
+                color: model && model.is_reposted ? Theme.primaryColor : Theme.highlightColor
+                width: Theme.iconSizeSmall
+                height: width
+                anchors {
+                    left: parent.left
+                    leftMargin: Theme.horizontalPageMargin
+                    verticalCenter: parent.verticalCenter
+                }
+            }
+
+            Label {
+                text: model && typeof model.repost_count !== "undefined" ? model.repost_count : 0
+                font.pixelSize: Theme.fontSizeSmall
+                color: model && model.is_reposted ? Theme.primaryColor : Theme.highlightColor
+                anchors {
+                    left: icRepost.right
+                    leftMargin: Theme.paddingMedium
+                    verticalCenter: parent.verticalCenter
+                }
+            }
+        }
+
+        MenuItem {
+            id: mnuReply
+            text: qsTr("Reply")
+            onClicked: {
+                var rootUri = model.reply_root_uri || model.uri
+                var rootCid = model.reply_root_cid || model.cid
+                pageStack.push(Qt.resolvedUrl("../ComposePage.qml"), {
+                    replyTo: {
+                        uri: model.uri,
+                        cid: model.cid,
+                        author: model.author_handle,
+                        text: model.text,
+                        root_uri: rootUri,
+                        root_cid: rootCid
+                    }
+                })
+            }
+
+            Icon {
+                id: icReply
+                source: "image://theme/icon-s-message"
+                color: Theme.highlightColor
+                width: Theme.iconSizeSmall
+                height: width
+                anchors {
+                    left: parent.left
+                    leftMargin: Theme.horizontalPageMargin
+                    verticalCenter: parent.verticalCenter
+                }
+            }
+
+            Label {
+                text: model && typeof model.reply_count !== "undefined" ? model.reply_count : 0
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.highlightColor
+                anchors {
+                    left: icReply.right
+                    leftMargin: Theme.paddingMedium
+                    verticalCenter: parent.verticalCenter
+                }
+            }
+        }
+
+        MenuItem {
+            id: mnuQuote
+            text: qsTr("Quote")
+            onClicked: {
+                pageStack.push(Qt.resolvedUrl("../ComposePage.qml"), {
+                    quoteTo: {
+                        uri: model.uri,
+                        cid: model.cid,
+                        author: model.author_handle,
+                        author_display_name: model.author_display_name,
+                        text: model.text
+                    }
+                })
+            }
+
+            Icon {
+                id: icQuote
+                source: "image://theme/icon-s-edit"
+                color: Theme.highlightColor
+                width: Theme.iconSizeSmall
+                height: width
+                anchors {
+                    left: parent.left
+                    leftMargin: Theme.horizontalPageMargin
+                    verticalCenter: parent.verticalCenter
+                }
+            }
+        }
+
+        MenuItem {
+            id: mnuDelete
+            visible: {
+                if (!model) return false
+                var account = Logic.getActiveAccount()
+                if (!account || !account.did) return false
+                return model.author_did === account.did
+            }
+            text: qsTr("Delete")
+            onClicked: {
+                remorseDelete.execute(delegate, qsTr("Deleting"), function() {
+                    var worker = Qt.createQmlObject('import QtQuick 2.0; WorkerScript { source: "../../lib/Worker.js" }', delegate)
+                    worker.sendMessage({
+                        action: "deletePost",
+                        params: { uri: model.uri },
+                        conf: Logic.conf
+                    })
+                    worker.onMessage = function(msg) {
+                        worker.destroy()
+                    }
+                    // Remove from model if available
+                    if (typeof mdl !== "undefined" && typeof index !== "undefined") {
+                        mdl.remove(index)
+                    }
+                })
+            }
+
+            Icon {
+                id: icDelete
+                source: "image://theme/icon-s-clear-opaque-cross"
+                color: Theme.highlightColor
+                width: Theme.iconSizeSmall
+                height: width
+                anchors {
+                    left: parent.left
+                    leftMargin: Theme.horizontalPageMargin
+                    verticalCenter: parent.verticalCenter
+                }
+            }
+        }
+    }
+
+    function formatTime(date) {
+        if (!date) return ""
+        var now = new Date()
+        var d = new Date(date)
+        var diff = (now - d) / 1000 // seconds
+
+        if (diff < 60) return qsTr("now")
+        if (diff < 3600) return Math.floor(diff / 60) + "m"
+        if (diff < 86400) return Math.floor(diff / 3600) + "h"
+        if (diff < 604800) return Math.floor(diff / 86400) + "d"
+
+        return Qt.formatDate(d, "MMM d")
+    }
+
+    function toggleLike() {
+        if (!model || !model.uri || !model.cid) return
+
+        var worker = Qt.createQmlObject('import QtQuick 2.0; WorkerScript { source: "../../lib/Worker.js" }', delegate)
+
+        if (model.is_liked) {
+            // Unlike
+            worker.sendMessage({
+                action: "unlikePost",
+                params: {
+                    likeUri: model.is_liked,
+                    targetUri: model.uri
+                },
+                conf: Logic.conf
+            })
+            model.is_liked = ""
+            model.like_count = Math.max(0, (model.like_count || 1) - 1)
+        } else {
+            // Like
+            worker.sendMessage({
+                action: "likePost",
+                params: {
+                    uri: model.uri,
+                    cid: model.cid
+                },
+                conf: Logic.conf
+            })
+            model.is_liked = "pending"
+            model.like_count = (model.like_count || 0) + 1
+        }
+
+        worker.onMessage = function(msg) {
+            if (msg.success && msg.uri) {
+                model.is_liked = msg.uri
+            }
+            worker.destroy()
+        }
+    }
+
+    function toggleRepost() {
+        if (!model || !model.uri || !model.cid) return
+
+        var worker = Qt.createQmlObject('import QtQuick 2.0; WorkerScript { source: "../../lib/Worker.js" }', delegate)
+
+        if (model.is_reposted) {
+            // Unrepost
+            worker.sendMessage({
+                action: "unrepost",
+                params: {
+                    repostUri: model.is_reposted,
+                    targetUri: model.uri
+                },
+                conf: Logic.conf
+            })
+            model.is_reposted = ""
+            model.repost_count = Math.max(0, (model.repost_count || 1) - 1)
+        } else {
+            // Repost
+            worker.sendMessage({
+                action: "repost",
+                params: {
+                    uri: model.uri,
+                    cid: model.cid
+                },
+                conf: Logic.conf
+            })
+            model.is_reposted = "pending"
+            model.repost_count = (model.repost_count || 0) + 1
+        }
+
+        worker.onMessage = function(msg) {
+            if (msg.success && msg.uri) {
+                model.is_reposted = msg.uri
+            }
+            worker.destroy()
+        }
+    }
+}

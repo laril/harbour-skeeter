@@ -1,0 +1,425 @@
+/*
+ * Bluesky.js - XRPC Client for Bluesky/AT Protocol
+ * Handles HTTP requests, JWT authentication, and token refresh
+ */
+
+.pragma library
+
+var _host = "https://bsky.social";
+var _accessJwt = "";
+var _refreshJwt = "";
+var _did = "";
+var _handle = "";
+
+// Configuration
+function setHost(host) {
+    _host = host.replace(/\/$/, ""); // Remove trailing slash
+}
+
+function getHost() {
+    return _host;
+}
+
+function getDid() {
+    return _did;
+}
+
+function getHandle() {
+    return _handle;
+}
+
+function isLoggedIn() {
+    return _accessJwt !== "" && _did !== "";
+}
+
+// Set session from stored credentials or login response
+function setSession(session) {
+    _accessJwt = session.accessJwt || "";
+    _refreshJwt = session.refreshJwt || "";
+    _did = session.did || "";
+    _handle = session.handle || "";
+}
+
+function clearSession() {
+    _accessJwt = "";
+    _refreshJwt = "";
+    _did = "";
+    _handle = "";
+}
+
+function getSession() {
+    return {
+        accessJwt: _accessJwt,
+        refreshJwt: _refreshJwt,
+        did: _did,
+        handle: _handle
+    };
+}
+
+// Check if JWT is expired (with 30 second buffer)
+function isTokenExpired(jwt) {
+    if (!jwt) return true;
+    try {
+        var parts = jwt.split('.');
+        if (parts.length !== 3) return true;
+        var payload = JSON.parse(Qt.atob(parts[1]));
+        var exp = payload.exp * 1000; // Convert to milliseconds
+        return Date.now() > (exp - 30000); // 30 second buffer
+    } catch (e) {
+        console.log("Error parsing JWT:", e);
+        return true;
+    }
+}
+
+// Core XRPC request function
+function xrpc(method, endpoint, params, body, callback, skipAuth) {
+    var xhr = new XMLHttpRequest();
+
+    // Build URL with query params for GET requests
+    var url = _host + "/xrpc/" + endpoint;
+    if (method === "GET" && params) {
+        var queryParts = [];
+        for (var key in params) {
+            if (params[key] !== undefined && params[key] !== null) {
+                if (Array.isArray(params[key])) {
+                    // Handle array parameters (e.g., multiple values for same key)
+                    params[key].forEach(function(val) {
+                        queryParts.push(encodeURIComponent(key) + "=" + encodeURIComponent(val));
+                    });
+                } else {
+                    queryParts.push(encodeURIComponent(key) + "=" + encodeURIComponent(params[key]));
+                }
+            }
+        }
+        if (queryParts.length > 0) {
+            url += "?" + queryParts.join("&");
+        }
+    }
+
+    xhr.open(method, url, true);
+    xhr.setRequestHeader("Content-Type", "application/json");
+
+    // Add auth header if logged in and not skipping auth
+    if (!skipAuth && _accessJwt) {
+        xhr.setRequestHeader("Authorization", "Bearer " + _accessJwt);
+    }
+
+    xhr.onreadystatechange = function() {
+        if (xhr.readyState === XMLHttpRequest.DONE) {
+            var response = null;
+            var error = null;
+
+            try {
+                if (xhr.responseText) {
+                    response = JSON.parse(xhr.responseText);
+                }
+            } catch (e) {
+                console.log("Error parsing response:", e);
+            }
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+                callback(response, null);
+            } else {
+                error = {
+                    status: xhr.status,
+                    error: response ? response.error : "Unknown error",
+                    message: response ? response.message : "Request failed"
+                };
+
+                // Handle token expiration - attempt refresh
+                if (xhr.status === 401 && !skipAuth && _refreshJwt) {
+                    console.log("Token expired, attempting refresh...");
+                    refreshSession(function(success) {
+                        if (success) {
+                            // Retry original request with new token
+                            xrpc(method, endpoint, params, body, callback, false);
+                        } else {
+                            callback(null, error);
+                        }
+                    });
+                    return;
+                }
+
+                callback(null, error);
+            }
+        }
+    };
+
+    if (method === "POST" && body) {
+        xhr.send(JSON.stringify(body));
+    } else {
+        xhr.send();
+    }
+}
+
+// Convenience methods
+function get(endpoint, params, callback) {
+    xrpc("GET", endpoint, params, null, callback, false);
+}
+
+function post(endpoint, body, callback) {
+    xrpc("POST", endpoint, null, body, callback, false);
+}
+
+// Authentication endpoints
+
+function createSession(identifier, password, callback) {
+    var body = {
+        identifier: identifier,
+        password: password
+    };
+
+    xrpc("POST", "com.atproto.server.createSession", null, body, function(response, error) {
+        if (response && !error) {
+            setSession(response);
+        }
+        callback(response, error);
+    }, true); // Skip auth for login
+}
+
+function refreshSession(callback) {
+    if (!_refreshJwt) {
+        callback(false);
+        return;
+    }
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", _host + "/xrpc/com.atproto.server.refreshSession", true);
+    xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.setRequestHeader("Authorization", "Bearer " + _refreshJwt);
+
+    xhr.onreadystatechange = function() {
+        if (xhr.readyState === XMLHttpRequest.DONE) {
+            if (xhr.status >= 200 && xhr.status < 300) {
+                try {
+                    var response = JSON.parse(xhr.responseText);
+                    setSession(response);
+                    callback(true);
+                } catch (e) {
+                    console.log("Error parsing refresh response:", e);
+                    callback(false);
+                }
+            } else {
+                console.log("Session refresh failed:", xhr.status);
+                callback(false);
+            }
+        }
+    };
+
+    xhr.send();
+}
+
+function deleteSession(callback) {
+    post("com.atproto.server.deleteSession", {}, function(response, error) {
+        clearSession();
+        if (callback) callback(response, error);
+    });
+}
+
+// Feed endpoints
+
+function getTimeline(cursor, limit, callback) {
+    var params = {
+        limit: limit || 50
+    };
+    if (cursor) {
+        params.cursor = cursor;
+    }
+    get("app.bsky.feed.getTimeline", params, callback);
+}
+
+function getPostThread(uri, depth, callback) {
+    var params = {
+        uri: uri,
+        depth: depth || 10
+    };
+    get("app.bsky.feed.getPostThread", params, callback);
+}
+
+function getAuthorFeed(actor, cursor, limit, callback) {
+    var params = {
+        actor: actor,
+        limit: limit || 50
+    };
+    if (cursor) {
+        params.cursor = cursor;
+    }
+    get("app.bsky.feed.getAuthorFeed", params, callback);
+}
+
+function getPosts(uris, callback) {
+    var params = {
+        uris: uris
+    };
+    get("app.bsky.feed.getPosts", params, callback);
+}
+
+function getPopularFeed(cursor, limit, callback) {
+    // Use the "Discover" feed generator from Bluesky
+    var feedUri = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot";
+    var params = {
+        feed: feedUri,
+        limit: limit || 50
+    };
+    if (cursor) {
+        params.cursor = cursor;
+    }
+    get("app.bsky.feed.getFeed", params, callback);
+}
+
+// Actor endpoints
+
+function getProfile(actor, callback) {
+    get("app.bsky.actor.getProfile", { actor: actor }, callback);
+}
+
+function getProfiles(actors, callback) {
+    get("app.bsky.actor.getProfiles", { actors: actors }, callback);
+}
+
+// Notification endpoints
+
+function listNotifications(cursor, limit, callback) {
+    var params = {
+        limit: limit || 50
+    };
+    if (cursor) {
+        params.cursor = cursor;
+    }
+    get("app.bsky.notification.listNotifications", params, callback);
+}
+
+function updateSeenNotifications(callback) {
+    post("app.bsky.notification.updateSeen", {
+        seenAt: new Date().toISOString()
+    }, callback);
+}
+
+function getUnreadCount(callback) {
+    get("app.bsky.notification.getUnreadCount", {}, callback);
+}
+
+// Record creation helpers
+
+function createRecord(collection, record, callback) {
+    var body = {
+        repo: _did,
+        collection: collection,
+        record: record
+    };
+    post("com.atproto.repo.createRecord", body, callback);
+}
+
+function deleteRecord(collection, rkey, callback) {
+    var body = {
+        repo: _did,
+        collection: collection,
+        rkey: rkey
+    };
+    post("com.atproto.repo.deleteRecord", body, callback);
+}
+
+// Helper to extract rkey from AT URI
+function extractRkey(uri) {
+    var parts = uri.split("/");
+    return parts[parts.length - 1];
+}
+
+// Post actions
+
+function createPost(text, reply, quote, callback) {
+    var record = {
+        "$type": "app.bsky.feed.post",
+        text: text,
+        createdAt: new Date().toISOString()
+    };
+
+    // Add reply reference if replying
+    if (reply) {
+        record.reply = {
+            root: reply.root,
+            parent: reply.parent
+        };
+    }
+
+    // Add quote embed if quoting
+    if (quote && quote.uri && quote.cid) {
+        record.embed = {
+            "$type": "app.bsky.embed.record",
+            record: {
+                uri: quote.uri,
+                cid: quote.cid
+            }
+        };
+    }
+
+    createRecord("app.bsky.feed.post", record, callback);
+}
+
+function deletePost(uri, callback) {
+    var rkey = extractRkey(uri);
+    deleteRecord("app.bsky.feed.post", rkey, callback);
+}
+
+function likePost(uri, cid, callback) {
+    var record = {
+        "$type": "app.bsky.feed.like",
+        subject: {
+            uri: uri,
+            cid: cid
+        },
+        createdAt: new Date().toISOString()
+    };
+    createRecord("app.bsky.feed.like", record, callback);
+}
+
+function unlikePost(likeUri, callback) {
+    var rkey = extractRkey(likeUri);
+    deleteRecord("app.bsky.feed.like", rkey, callback);
+}
+
+function repost(uri, cid, callback) {
+    var record = {
+        "$type": "app.bsky.feed.repost",
+        subject: {
+            uri: uri,
+            cid: cid
+        },
+        createdAt: new Date().toISOString()
+    };
+    createRecord("app.bsky.feed.repost", record, callback);
+}
+
+function unrepost(repostUri, callback) {
+    var rkey = extractRkey(repostUri);
+    deleteRecord("app.bsky.feed.repost", rkey, callback);
+}
+
+// Follow actions
+
+function follow(did, callback) {
+    var record = {
+        "$type": "app.bsky.graph.follow",
+        subject: did,
+        createdAt: new Date().toISOString()
+    };
+    createRecord("app.bsky.graph.follow", record, callback);
+}
+
+function unfollow(followUri, callback) {
+    var rkey = extractRkey(followUri);
+    deleteRecord("app.bsky.graph.follow", rkey, callback);
+}
+
+// Search (basic)
+
+function searchActors(query, cursor, limit, callback) {
+    var params = {
+        q: query,
+        limit: limit || 25
+    };
+    if (cursor) {
+        params.cursor = cursor;
+    }
+    get("app.bsky.actor.searchActors", params, callback);
+}

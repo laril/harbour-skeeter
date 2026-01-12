@@ -348,3 +348,55 @@ Building a **separate Bluesky app** is the recommended approach because:
 The ~35% of reusable components (Silica UI patterns, media handling, navigation) serve as a solid template, but runtime code sharing between platforms adds more complexity than it saves.
 
 **Next step:** Create new repository `harbour-skies` (or similar) and begin MVP implementation.
+
+---
+
+## MVP Implementation Status
+
+### Completed Components
+
+| Component | File | Status |
+|-----------|------|--------|
+| XRPC Client | `qml/lib/Bluesky.js` | Done |
+| Session/State Management | `qml/lib/API.js` | Done |
+| Data Parser (facets→HTML) | `qml/lib/Worker.js` | Done |
+| Login Page | `qml/pages/LoginPage.qml` | Done |
+| Main Page (Timeline tabs) | `qml/pages/MainPage.qml` | Done |
+| Post Display | `qml/pages/components/VisualContainer.qml` | Done |
+| Media Display | `qml/pages/components/MediaBlock.qml` | Done |
+| Full-screen Media | `qml/pages/components/MediaFullScreen.qml` | Done |
+| Thread View | `qml/pages/ConversationPage.qml` | Done |
+| Profile Page | `qml/pages/ProfilePage.qml` | Done |
+| Post Composer | `qml/pages/ComposePage.qml` | Done |
+| Navigation Panel | `qml/pages/components/NavigationPanel.qml` | Done |
+| Timeline List | `qml/pages/components/MyList.qml` | Done |
+| Settings Page | `qml/pages/SettingsPage.qml` | Done |
+| App Entry Point | `qml/harbour-skeeter.qml` | Done |
+| Cover Page | `qml/cover/CoverPage.qml` | Done |
+
+### Implemented Features
+
+- [x] Login with handle + app password
+- [x] JWT token management with auto-refresh
+- [x] Home timeline with cursor-based pagination
+- [x] Notifications list
+- [x] View post threads
+- [x] Create text posts (300 char limit)
+- [x] Like posts
+- [x] Repost posts
+- [x] Reply to posts
+- [x] View user profiles
+- [x] View images (read-only)
+- [x] Pull-to-refresh
+- [x] Auto-load more on scroll
+- [x] Link preview cards
+- [x] Quote post display
+- [x] Rich text rendering (mentions, links, tags via facets)
+
+### Remaining for MVP Polish
+
+- [ ] Error handling improvements
+- [ ] Loading state refinements
+- [ ] Edge case handling
+- [ ] Manual testing on device
+- [ ] Bug fixes
