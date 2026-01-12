@@ -1,0 +1,32 @@
+# Qt Creator
+*.user
+*.user.*
+*.pro.user
+*.pro.user.*
+
+# Build artifacts
+*.o
+*.moc
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+Makefile
+harbour-skeeter
+
+# RPMS
+RPMS/
+
+# Generated files
+*.qm
+documentation.list
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db

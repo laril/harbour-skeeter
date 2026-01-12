@@ -1,0 +1,4 @@
+# Bluesky API client and worker scripts
+# - Bluesky.js (XRPC client)
+# - BlueskyWorker.js (data parsing)
+# - API.js (state management)

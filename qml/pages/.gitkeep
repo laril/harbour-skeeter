@@ -1,0 +1,6 @@
+# Main application pages
+# - MainPage.qml (home + notifications)
+# - LoginPage.qml (authentication)
+# - ConversationPage.qml (thread view)
+# - ProfilePage.qml (user profiles)
+# - SettingsPage.qml (app settings)

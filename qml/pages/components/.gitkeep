@@ -1,0 +1,6 @@
+# Reusable UI components
+# - VisualContainer.qml (post display)
+# - MyList.qml (timeline list)
+# - MiniHeader.qml (post header)
+# - MediaBlock.qml (image display)
+# - NavigationPanel.qml (tab navigation)
