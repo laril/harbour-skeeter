@@ -3,7 +3,7 @@
  * Handles HTTP requests, JWT authentication, and token refresh
  */
 
-.pragma library
+// Note: .pragma library removed to allow XMLHttpRequest callbacks in WorkerScript
 
 var _host = "https://bsky.social";
 var _accessJwt = "";
@@ -73,6 +73,7 @@ function isTokenExpired(jwt) {
 
 // Core XRPC request function
 function xrpc(method, endpoint, params, body, callback, skipAuth) {
+    console.log("xrpc: " + method + " " + endpoint);
     var xhr = new XMLHttpRequest();
 
     // Build URL with query params for GET requests
@@ -83,9 +84,9 @@ function xrpc(method, endpoint, params, body, callback, skipAuth) {
             if (params[key] !== undefined && params[key] !== null) {
                 if (Array.isArray(params[key])) {
                     // Handle array parameters (e.g., multiple values for same key)
-                    params[key].forEach(function(val) {
-                        queryParts.push(encodeURIComponent(key) + "=" + encodeURIComponent(val));
-                    });
+                    for (var j = 0; j < params[key].length; j++) {
+                        queryParts.push(encodeURIComponent(key) + "=" + encodeURIComponent(params[key][j]));
+                    }
                 } else {
                     queryParts.push(encodeURIComponent(key) + "=" + encodeURIComponent(params[key]));
                 }
@@ -96,16 +97,22 @@ function xrpc(method, endpoint, params, body, callback, skipAuth) {
         }
     }
 
+    // Use async request - callbacks work in harbour-tooter's WorkerScript
     xhr.open(method, url, true);
     xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.setRequestHeader("Connection", "close");
 
     // Add auth header if logged in and not skipping auth
     if (!skipAuth && _accessJwt) {
         xhr.setRequestHeader("Authorization", "Bearer " + _accessJwt);
     }
 
+    // Set timeout to avoid hanging
+    xhr.timeout = 30000;
+
     xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
+        if (xhr.readyState === 4) {
+            console.log("xrpc " + endpoint + " done, status=" + xhr.status);
             var response = null;
             var error = null;
 
@@ -145,11 +152,19 @@ function xrpc(method, endpoint, params, body, callback, skipAuth) {
         }
     };
 
-    if (method === "POST" && body) {
-        xhr.send(JSON.stringify(body));
-    } else {
-        xhr.send();
-    }
+    xhr.ontimeout = function() {
+        console.log("xrpc " + endpoint + " timeout");
+        callback(null, { status: 0, error: "Timeout", message: "Request timed out" });
+    };
+
+    xhr.onerror = function() {
+        console.log("xrpc " + endpoint + " network error");
+        callback(null, { status: 0, error: "NetworkError", message: "Network error" });
+    };
+
+    console.log("xrpc " + endpoint + " sending request...");
+    xhr.send(method === "POST" && body ? JSON.stringify(body) : null);
+    console.log("xrpc " + endpoint + " request sent");
 }
 
 // Convenience methods
@@ -178,22 +193,29 @@ function createSession(identifier, password, callback) {
 }
 
 function refreshSession(callback) {
+    console.log("refreshSession: called");
     if (!_refreshJwt) {
+        console.log("refreshSession: no refresh token");
         callback(false);
         return;
     }
 
+    console.log("refreshSession: creating request to " + _host);
     var xhr = new XMLHttpRequest();
     xhr.open("POST", _host + "/xrpc/com.atproto.server.refreshSession", true);
     xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.setRequestHeader("Connection", "close");
     xhr.setRequestHeader("Authorization", "Bearer " + _refreshJwt);
+    xhr.timeout = 30000;
 
     xhr.onreadystatechange = function() {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
+        if (xhr.readyState === 4) {
+            console.log("refreshSession: done, status=" + xhr.status);
             if (xhr.status >= 200 && xhr.status < 300) {
                 try {
                     var response = JSON.parse(xhr.responseText);
                     setSession(response);
+                    console.log("refreshSession: success");
                     callback(true);
                 } catch (e) {
                     console.log("Error parsing refresh response:", e);
@@ -206,7 +228,19 @@ function refreshSession(callback) {
         }
     };
 
+    xhr.ontimeout = function() {
+        console.log("refreshSession: timeout");
+        callback(false);
+    };
+
+    xhr.onerror = function() {
+        console.log("refreshSession: network error");
+        callback(false);
+    };
+
+    console.log("refreshSession: sending request");
     xhr.send();
+    console.log("refreshSession: request sent");
 }
 
 function deleteSession(callback) {

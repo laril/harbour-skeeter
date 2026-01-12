@@ -2,6 +2,17 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="fi">
 <context>
+    <name>BlobUploader</name>
+    <message>
+        <source>Cannot open file: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>File is empty: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ComposePage</name>
     <message>
         <source>Post</source>
@@ -43,6 +54,14 @@
         <source>Add your comment...</source>
         <translation>Lisaa kommenttisi...</translation>
     </message>
+    <message>
+        <source>Image upload failed: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not logged in</source>
+        <translation type="unfinished">Ei kirjautunut</translation>
+    </message>
 </context>
 <context>
     <name>ConversationPage</name>
@@ -53,10 +72,6 @@
     <message>
         <source>Thread not found</source>
         <translation>Ketjua ei loytynyt</translation>
-    </message>
-    <message>
-        <source>now</source>
-        <translation>nyt</translation>
     </message>
 </context>
 <context>
@@ -248,6 +263,14 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
         <source>Follows you</source>
         <translation>Seuraa sinua</translation>
     </message>
+    <message>
+        <source>Unfollow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ReaderPage</name>
@@ -302,6 +325,33 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     <message>
         <source>Parse error: %1</source>
         <translation>Jasennysvirhe: %1</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search users...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No users found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Try a different search term</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for users</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a name or handle</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -420,6 +470,17 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     <message>
         <source>Deleting</source>
         <translation>Poistetaan</translation>
+    </message>
+    <message>
+        <source>Thread (%1 posts)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more post(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 </TS>

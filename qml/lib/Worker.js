@@ -6,13 +6,145 @@
 
 Qt.include("Bluesky.js")
 
-var debug = false;
+var debug = true;
 var loadImages = true;
 var linkColor = "#1d9bf0"; // Default Bluesky blue, overridden by theme
 var knownIdsSet = {};
 var knownIdsCount = 0;
 
+// Reorder self-threads so they appear in chronological order (oldest first)
+// The API returns threads in reverse order (newest first), but reading order should be oldest first
+// For threads > 3 posts, collapse middle posts (show first 2, "X more", and last post)
+function reorderThreads(items) {
+    if (!items || items.length < 2) return items;
+
+    // Build a map of URI -> item for quick lookup
+    var uriToItem = {};
+    for (var i = 0; i < items.length; i++) {
+        uriToItem[items[i].uri] = items[i];
+    }
+
+    // Find thread chains: consecutive self-replies
+    // A thread chain is a sequence where each post replies to the previous one (same author)
+    var result = [];
+    var processed = {};
+
+    for (var i = 0; i < items.length; i++) {
+        var item = items[i];
+
+        // Skip if already processed as part of a thread
+        if (processed[item.uri]) continue;
+
+        // Check if this is the LAST post in a self-thread chain (newest)
+        // We look for chains where this post's parent is also in our items
+        if (item.is_self_thread && uriToItem[item.reply_parent_uri]) {
+            // This post is part of a thread - collect the whole chain
+            var chain = [];
+            var current = item;
+
+            // Walk up the chain collecting all posts
+            while (current && current.is_self_thread && uriToItem[current.reply_parent_uri]) {
+                chain.push(current);
+                processed[current.uri] = true;
+                current = uriToItem[current.reply_parent_uri];
+            }
+
+            // Add the root of the chain (the first post, which isn't a self-reply or whose parent isn't in feed)
+            if (current && !processed[current.uri]) {
+                chain.push(current);
+                processed[current.uri] = true;
+            }
+
+            // chain is now [newest, ..., oldest], reverse it for reading order
+            chain.reverse();
+
+            // Add thread position info and handle collapsing for long threads
+            var collapsedCount = 0;
+            if (chain.length > 3) {
+                // For threads > 3 posts: show first 2, collapse middle, show last
+                collapsedCount = chain.length - 3; // Number of hidden posts
+            }
+
+            for (var j = 0; j < chain.length; j++) {
+                chain[j]['thread_position'] = j + 1;
+                chain[j]['thread_total'] = chain.length;
+                chain[j]['is_thread_start'] = (j === 0);
+                chain[j]['is_thread_end'] = (j === chain.length - 1);
+                chain[j]['is_collapsed'] = false;
+                chain[j]['collapsed_count'] = 0;
+
+                if (chain.length > 3) {
+                    if (j >= 2 && j < chain.length - 1) {
+                        // Middle posts (3rd to second-to-last) are collapsed
+                        chain[j]['is_collapsed'] = true;
+                    }
+                    if (j === 1) {
+                        // Second post shows the "X more posts" indicator
+                        chain[j]['collapsed_count'] = collapsedCount;
+                    }
+                }
+            }
+
+            // Add the reordered chain to result
+            for (var k = 0; k < chain.length; k++) {
+                result.push(chain[k]);
+            }
+        } else {
+            // Regular post or standalone self-reply (parent not in feed)
+            processed[item.uri] = true;
+            item['thread_position'] = 0;
+            item['thread_total'] = 0;
+            item['is_thread_start'] = false;
+            item['is_thread_end'] = false;
+            item['is_collapsed'] = false;
+            item['collapsed_count'] = 0;
+            result.push(item);
+        }
+    }
+
+    if (debug && result.length !== items.length) {
+        console.log("reorderThreads: input=" + items.length + " output=" + result.length);
+    }
+
+    return result;
+}
+
+// Common feed processing: parse posts, reorder threads, add to model, send response
+function processFeedResponse(msg, response, error) {
+    if (error) {
+        WorkerScript.sendMessage({ action: msg.action, success: false, error: error });
+        return;
+    }
+
+    var items = [];
+    if (response && response.feed) {
+        for (var i = 0; i < response.feed.length; i++) {
+            var feedItem = response.feed[i];
+            var item = parsePost(feedItem.post, feedItem.reason, feedItem.reply);
+            if (item) {
+                items.push(item);
+            }
+        }
+    }
+
+    // Reorder self-threads for proper reading order (oldest first)
+    items = reorderThreads(items);
+
+    if (msg.model && items.length) {
+        addDataToModel(msg.model, msg.mode, items);
+    }
+
+    WorkerScript.sendMessage({
+        action: msg.action,
+        success: true,
+        cursor: response ? response.cursor : null,
+        itemsCount: items.length,
+        mode: msg.mode
+    });
+}
+
 WorkerScript.onMessage = function(msg) {
+    console.log("Worker received message: " + msg.action);
     if (debug) console.log("Action > " + msg.action);
     if (debug) console.log("Mode > " + msg.mode);
 
@@ -35,9 +167,10 @@ WorkerScript.onMessage = function(msg) {
 
     // Check logged-in status
     if (!account || !account.accessJwt) {
-        if (debug) console.log("Not logged in");
+        console.log("Worker: Not logged in - account=" + JSON.stringify(account));
         return;
     }
+    console.log("Worker: Account found - " + account.handle);
 
     // Load images setting
     if (typeof msg.conf['loadImages'] !== "undefined") {
@@ -52,6 +185,8 @@ WorkerScript.onMessage = function(msg) {
     // Initialize API
     setHost(account.service || "https://bsky.social");
     setSession(account);
+
+    console.log("Worker: Routing action - " + msg.action);
 
     // Route actions
     switch (msg.action) {
@@ -97,34 +232,10 @@ WorkerScript.onMessage = function(msg) {
 };
 
 function handleGetTimeline(msg) {
+    console.log("Worker: handleGetTimeline called");
     getTimeline(msg.params.cursor, msg.params.limit || 50, function(response, error) {
-        if (error) {
-            WorkerScript.sendMessage({ action: msg.action, success: false, error: error });
-            return;
-        }
-
-        var items = [];
-        if (response && response.feed) {
-            for (var i = 0; i < response.feed.length; i++) {
-                var feedItem = response.feed[i];
-                var item = parsePost(feedItem.post, feedItem.reason, feedItem.reply);
-                if (item) {
-                    items.push(item);
-                }
-            }
-        }
-
-        if (msg.model && items.length) {
-            addDataToModel(msg.model, msg.mode, items);
-        }
-
-        WorkerScript.sendMessage({
-            action: msg.action,
-            success: true,
-            cursor: response ? response.cursor : null,
-            itemsCount: items.length,
-            mode: msg.mode
-        });
+        console.log("Worker: getTimeline callback - error=" + JSON.stringify(error));
+        processFeedResponse(msg, response, error);
     });
 }
 
@@ -191,21 +302,18 @@ function finishNotifications(msg, items, response) {
     // Group notifications by subject_uri for likes and reposts
     var groupedItems = groupNotifications(items);
 
-    if (msg.model && groupedItems.length) {
-        // For notifications on prepend (refresh), clear and rebuild
-        // This ensures grouped notifications replace old ungrouped ones
+    if (msg.model) {
+        // For refresh (prepend), clear and rebuild to handle regrouping
         if (msg.mode === "prepend") {
             msg.model.clear();
-            msg.model.sync();
-            for (var i = 0; i < groupedItems.length; i++) {
-                msg.model.append(groupedItems[i]);
-            }
-        } else {
-            // For append (load more), add at the end
-            for (var j = 0; j < groupedItems.length; j++) {
-                msg.model.append(groupedItems[j]);
-            }
         }
+
+        // Add all items
+        for (var i = 0; i < groupedItems.length; i++) {
+            msg.model.append(groupedItems[i]);
+        }
+
+        // Single sync after all modifications
         msg.model.sync();
     }
 
@@ -274,21 +382,26 @@ function createGroupedNotification(notifications, type) {
     // Use the first notification as the base
     var first = notifications[0];
     var item = {
-        id: first.id,
-        uri: first.uri,
-        cid: first.cid,
-        type: type,
+        id: first.id || '',
+        uri: first.uri || '',
+        cid: first.cid || '',
+        type: type || '',
         created_at: first.created_at,
-        is_read: first.is_read,
+        is_read: first.is_read === true,
         section: first.section,
-        subject_uri: first.subject_uri,
-        subject_text: first.subject_text,
-        author_did: first.author_did,
-        author_handle: first.author_handle,
-        author_display_name: first.author_display_name,
-        author_avatar: first.author_avatar,
-        typeIcon: first.typeIcon,
-        attachments: first.attachments || []
+        subject_uri: first.subject_uri || '',
+        subject_text: first.subject_text || '',
+        content: first.content || '',
+        author_did: first.author_did || '',
+        author_handle: first.author_handle || '',
+        author_display_name: first.author_display_name || '',
+        author_avatar: first.author_avatar || '',
+        typeIcon: first.typeIcon || '',
+        attachments: first.attachments || [],
+        // Default grouping fields
+        is_grouped: false,
+        group_count: 1,
+        additional_authors_json: '[]'
     };
 
     // If multiple people, add group info
@@ -299,10 +412,10 @@ function createGroupedNotification(notifications, type) {
         var additionalAuthors = [];
         for (var i = 1; i < notifications.length && i < 4; i++) {
             additionalAuthors.push({
-                did: notifications[i].author_did,
-                handle: notifications[i].author_handle,
-                display_name: notifications[i].author_display_name,
-                avatar: notifications[i].author_avatar
+                did: notifications[i].author_did || '',
+                handle: notifications[i].author_handle || '',
+                display_name: notifications[i].author_display_name || '',
+                avatar: notifications[i].author_avatar || ''
             });
         }
         item.additional_authors_json = JSON.stringify(additionalAuthors);
@@ -312,10 +425,6 @@ function createGroupedNotification(notifications, type) {
                 item.created_at = notifications[j].created_at;
             }
         }
-    } else {
-        item.is_grouped = false;
-        item.group_count = 1;
-        item.additional_authors_json = "[]";
     }
 
     return item;
@@ -350,65 +459,13 @@ function handleGetPostThread(msg) {
 
 function handleGetAuthorFeed(msg) {
     getAuthorFeed(msg.params.actor, msg.params.cursor, msg.params.limit || 50, function(response, error) {
-        if (error) {
-            WorkerScript.sendMessage({ action: msg.action, success: false, error: error });
-            return;
-        }
-
-        var items = [];
-        if (response && response.feed) {
-            for (var i = 0; i < response.feed.length; i++) {
-                var feedItem = response.feed[i];
-                var item = parsePost(feedItem.post, feedItem.reason, feedItem.reply);
-                if (item) {
-                    items.push(item);
-                }
-            }
-        }
-
-        if (msg.model && items.length) {
-            addDataToModel(msg.model, msg.mode, items);
-        }
-
-        WorkerScript.sendMessage({
-            action: msg.action,
-            success: true,
-            cursor: response ? response.cursor : null,
-            itemsCount: items.length,
-            mode: msg.mode
-        });
+        processFeedResponse(msg, response, error);
     });
 }
 
 function handleGetPopularFeed(msg) {
     getPopularFeed(msg.params.cursor, msg.params.limit || 50, function(response, error) {
-        if (error) {
-            WorkerScript.sendMessage({ action: msg.action, success: false, error: error });
-            return;
-        }
-
-        var items = [];
-        if (response && response.feed) {
-            for (var i = 0; i < response.feed.length; i++) {
-                var feedItem = response.feed[i];
-                var item = parsePost(feedItem.post, feedItem.reason, feedItem.reply);
-                if (item) {
-                    items.push(item);
-                }
-            }
-        }
-
-        if (msg.model && items.length) {
-            addDataToModel(msg.model, msg.mode, items);
-        }
-
-        WorkerScript.sendMessage({
-            action: msg.action,
-            success: true,
-            cursor: response ? response.cursor : null,
-            itemsCount: items.length,
-            mode: msg.mode
-        });
+        processFeedResponse(msg, response, error);
     });
 }
 
@@ -550,12 +607,18 @@ function parsePost(post, reason, replyContext) {
 
     // Reply parent info (if provided in feed)
     if (replyContext && replyContext.parent) {
+        item['reply_parent_author_did'] = replyContext.parent.author ? replyContext.parent.author.did : '';
         item['reply_parent_author_handle'] = replyContext.parent.author ? replyContext.parent.author.handle : '';
         item['reply_parent_author_display_name'] = replyContext.parent.author ? (replyContext.parent.author.displayName || replyContext.parent.author.handle) : '';
     } else {
+        item['reply_parent_author_did'] = '';
         item['reply_parent_author_handle'] = '';
         item['reply_parent_author_display_name'] = '';
     }
+
+    // Self-thread detection: is this post part of a thread by the same author?
+    item['is_self_thread'] = item['reply_parent_author_did'] !== '' &&
+                              item['reply_parent_author_did'] === item['author_did'];
 
     // Repost reason
     if (reason && reason.$type === 'app.bsky.feed.defs#reasonRepost') {
@@ -636,7 +699,19 @@ function parseEmbed(embed) {
         }
     }
 
-    // Record with media (quote + images)
+    // Video
+    if (embed.$type === 'app.bsky.embed.video#view') {
+        attachments.push({
+            id: '0',
+            type: 'video',
+            url: embed.playlist || '',  // HLS playlist URL
+            preview_url: loadImages ? (embed.thumbnail || '') : '',
+            description: embed.alt || '',
+            aspect_ratio: embed.aspectRatio ? (embed.aspectRatio.width / embed.aspectRatio.height) : 1.78
+        });
+    }
+
+    // Record with media (quote + images/video)
     if (embed.$type === 'app.bsky.embed.recordWithMedia#view') {
         if (embed.media) {
             attachments = attachments.concat(parseEmbed(embed.media));
@@ -652,20 +727,33 @@ function parseNotification(notif) {
 
     var item = {
         id: notif.uri + ':' + notif.indexedAt,
-        uri: notif.uri,
-        cid: notif.cid,
-        type: notif.reason,
+        uri: notif.uri || '',
+        cid: notif.cid || '',
+        type: notif.reason || '',
         created_at: new Date(notif.indexedAt),
-        is_read: notif.isRead,
+        is_read: notif.isRead === true,
         section: getDate(notif.indexedAt),
-        attachments: []
+        attachments: [],
+        // Default all string fields to empty strings
+        author_did: '',
+        author_handle: '',
+        author_display_name: '',
+        author_avatar: '',
+        subject_uri: '',
+        subject_text: '',
+        content: '',
+        typeIcon: '',
+        // Grouping defaults
+        is_grouped: false,
+        group_count: 1,
+        additional_authors_json: '[]'
     };
 
     // Author of the notification action
     if (notif.author) {
-        item['author_did'] = notif.author.did;
-        item['author_handle'] = notif.author.handle;
-        item['author_display_name'] = notif.author.displayName || notif.author.handle;
+        item['author_did'] = notif.author.did || '';
+        item['author_handle'] = notif.author.handle || '';
+        item['author_display_name'] = notif.author.displayName || notif.author.handle || '';
         item['author_avatar'] = loadImages ? (notif.author.avatar || '') : '';
     }
 
@@ -673,7 +761,7 @@ function parseNotification(notif) {
     if (notif.record) {
         // For replies/mentions, record is the new post
         if (notif.reason === 'reply' || notif.reason === 'mention' || notif.reason === 'quote') {
-            item['subject_uri'] = notif.uri;
+            item['subject_uri'] = notif.uri || '';
             item['subject_text'] = notif.record.text || '';
             item['content'] = renderFacets(item['subject_text'], notif.record.facets || []);
         }

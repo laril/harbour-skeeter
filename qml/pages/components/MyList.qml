@@ -8,7 +8,7 @@ SilicaListView {
 
     clip: true
 
-    property bool debug: false
+    property bool debug: true
     property string type
     property string title
     property string description
@@ -22,6 +22,7 @@ SilicaListView {
     property bool hasLoadedOnce: false
     property bool isCurrentTab: false
     property string cursor: ""
+    property bool workerReady: false
 
     model: mdl
 
@@ -30,8 +31,18 @@ SilicaListView {
     signal send(string notice)
 
     onIsCurrentTabChanged: {
-        if (isCurrentTab && !hasLoadedOnce) {
+        if (isCurrentTab && !hasLoadedOnce && workerReady) {
             if (debug) console.log("Lazy loading: " + title)
+            loadData("prepend")
+            hasLoadedOnce = true
+        }
+    }
+
+    onWorkerReadyChanged: {
+        console.log(title + " onWorkerReadyChanged: workerReady=" + workerReady + " isCurrentTab=" + isCurrentTab + " notifier=" + notifier + " hasLoadedOnce=" + hasLoadedOnce)
+        // When worker becomes ready, trigger initial load if this is current tab or notifier
+        if (workerReady && (isCurrentTab || notifier) && !hasLoadedOnce) {
+            console.log(title + " triggering initial loadData")
             loadData("prepend")
             hasLoadedOnce = true
         }
@@ -130,7 +141,8 @@ SilicaListView {
 
     onCountChanged: {
         if (debug) console.log("count changed on: " + title)
-        if (count === 0) {
+        // Don't auto-load if WorkerScript isn't ready yet
+        if (count === 0 && workerReady) {
             loadData("prepend")
             timeoutTimer.start()
         }
@@ -170,6 +182,12 @@ SilicaListView {
         id: worker
         source: "../../lib/Worker.js"
 
+        Component.onCompleted: {
+            console.log(title + " WorkerScript.onCompleted - starting timer")
+            // Delay to allow WorkerScript to fully initialize
+            workerReadyTimer.start()
+        }
+
         onMessage: {
             if (messageObject.error) {
                 if (debug) console.log("Error: " + JSON.stringify(messageObject.error))
@@ -203,6 +221,17 @@ SilicaListView {
         }
     }
 
+    // Timer to delay WorkerScript readiness
+    Timer {
+        id: workerReadyTimer
+        interval: 200
+        repeat: false
+        onTriggered: {
+            console.log(title + " workerReadyTimer fired - setting workerReady=true")
+            workerReady = true
+        }
+    }
+
     Timer {
         triggeredOnStart: false
         interval: {
@@ -210,7 +239,7 @@ SilicaListView {
             if (title === "Notifications") return 3 * 60 * 1000
             return 10 * 60 * 1000
         }
-        running: isCurrentTab || notifier
+        running: workerReady && (isCurrentTab || notifier)
         repeat: true
         onTriggered: {
             if (debug) console.log(title + ' timer triggered')
@@ -219,7 +248,13 @@ SilicaListView {
     }
 
     function loadData(mode) {
-        if (debug) console.log('loadData called: ' + mode + " in " + title)
+        console.log('loadData called: ' + mode + " in " + title + " workerReady=" + workerReady)
+
+        // Don't send messages before WorkerScript is ready
+        if (!workerReady) {
+            console.log('loadData skipped - worker not ready: ' + title)
+            return
+        }
 
         var p = {}
 
@@ -251,7 +286,9 @@ SilicaListView {
         }
 
         if (type !== "") {
+            console.log(title + " sending message to worker: action=" + type)
             worker.sendMessage(msg)
+            console.log(title + " message sent to worker")
         }
     }
 }

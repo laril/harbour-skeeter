@@ -65,20 +65,21 @@ BackgroundItem {
                     Item {
                         id: avatarStack
                         property var additionalAuthors: {
-                            if (model && model.is_grouped && model.additional_authors_json) {
+                            if (model && typeof model.is_grouped === "boolean" && model.is_grouped &&
+                                typeof model.additional_authors_json === "string" && model.additional_authors_json.length > 2) {
                                 try {
-                                    return JSON.parse(model.additional_authors_json)
+                                    var parsed = JSON.parse(model.additional_authors_json)
+                                    // Check if it's array-like (has numeric length)
+                                    return (parsed && typeof parsed.length === "number") ? parsed : []
                                 } catch (e) {
                                     return []
                                 }
                             }
                             return []
                         }
+                        property int extraCount: (additionalAuthors && typeof additionalAuthors.length === "number") ? Math.min(additionalAuthors.length, 2) : 0
 
-                        width: {
-                            var count = Math.min(additionalAuthors.length, 2) + 1
-                            return Theme.iconSizeSmall + (count - 1) * Theme.iconSizeSmall * 0.6
-                        }
+                        width: Theme.iconSizeSmall + extraCount * Theme.iconSizeSmall * 0.6
                         height: Theme.iconSizeSmall
 
                         // Primary avatar
@@ -86,7 +87,7 @@ BackgroundItem {
                             id: authorAvatar
                             width: Theme.iconSizeSmall
                             height: width
-                            source: model && model.author_avatar ? model.author_avatar : ""
+                            source: model && typeof model.author_avatar === "string" ? model.author_avatar : ""
                             asynchronous: true
                             visible: source !== ""
                             z: 3
@@ -94,16 +95,19 @@ BackgroundItem {
                             MouseArea {
                                 anchors.fill: parent
                                 onClicked: {
-                                    pageStack.push(Qt.resolvedUrl("../ProfilePage.qml"), {
-                                        actor: model.author_did
-                                    })
+                                    if (model && model.author_did) {
+                                        pageStack.push(Qt.resolvedUrl("../ProfilePage.qml"), {
+                                            actor: model.author_did
+                                        })
+                                    }
                                 }
                             }
                         }
 
                         // Additional avatars (stacked)
                         Repeater {
-                            model: Math.min(avatarStack.additionalAuthors.length, 2)
+                            id: extraAvatarsRepeater
+                            model: avatarStack.extraCount
 
                             Image {
                                 x: (index + 1) * Theme.iconSizeSmall * 0.6
@@ -111,7 +115,10 @@ BackgroundItem {
                                 height: width
                                 source: {
                                     var authors = avatarStack.additionalAuthors
-                                    return authors && authors[index] && authors[index].avatar ? authors[index].avatar : ""
+                                    if (authors && typeof authors.length === "number" && index < authors.length && authors[index]) {
+                                        return typeof authors[index].avatar === "string" ? authors[index].avatar : ""
+                                    }
+                                    return ""
                                 }
                                 asynchronous: true
                                 visible: source !== ""

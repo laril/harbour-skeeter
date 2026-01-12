@@ -18,7 +18,10 @@ QT += network sql
 DEFINES += "APPVERSION=\\\"$${SPECVERSION}\\\""
 DEFINES += "APPNAME=\\\"$${TARGET}\\\""
 
-SOURCES += src/harbour-skeeter.cpp
+SOURCES += src/harbour-skeeter.cpp \
+    src/blobuploader.cpp
+
+HEADERS += src/blobuploader.h
 
 DISTFILES += qml/harbour-skeeter.qml \
     qml/cover/CoverPage.qml \
@@ -28,11 +31,15 @@ DISTFILES += qml/harbour-skeeter.qml \
     qml/pages/ProfilePage.qml \
     qml/pages/ComposePage.qml \
     qml/pages/SettingsPage.qml \
+    qml/pages/SearchPage.qml \
+    qml/pages/ReaderPage.qml \
     qml/pages/components/VisualContainer.qml \
     qml/pages/components/MediaBlock.qml \
     qml/pages/components/MediaFullScreen.qml \
+    qml/pages/components/VideoPlayer.qml \
     qml/pages/components/MyList.qml \
     qml/pages/components/NavigationPanel.qml \
+    qml/pages/components/NotificationItem.qml \
     qml/lib/API.js \
     qml/lib/Bluesky.js \
     qml/lib/Worker.js \

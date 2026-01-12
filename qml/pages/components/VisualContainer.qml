@@ -8,6 +8,17 @@ BackgroundItem {
     property bool debug: false
     property int charLimit: 300
 
+    // Thread continuation: hide avatar/author for posts after the first in a thread
+    property bool isThreadContinuation: model && typeof model.thread_position === "number" && model.thread_position > 1
+    property bool isInThread: model && typeof model.thread_total === "number" && model.thread_total > 1
+    property bool isThreadEnd: model && typeof model.is_thread_end === "boolean" && model.is_thread_end
+    // Thread collapsing: hide middle posts in long threads
+    property bool isCollapsed: model && typeof model.is_collapsed === "boolean" && model.is_collapsed
+    property int collapsedCount: model && typeof model.collapsed_count === "number" ? model.collapsed_count : 0
+
+    // Hide collapsed posts entirely
+    visible: !isCollapsed
+
     signal send(string notice)
     signal navigateTo(string link)
 
@@ -15,41 +26,46 @@ BackgroundItem {
 
     height: {
         if (!model) return 0
-        return contentColumn.height + Theme.paddingLarge + mnu.height
+        // Collapsed posts are hidden (height 0)
+        if (isCollapsed) return 0
+        // Thread continuation posts: minimal spacing
+        // Thread end posts: extra spacing to separate from next item
+        // Regular posts: normal spacing
+        var bottomPadding = isThreadContinuation ? Theme.paddingSmall :
+                           (isThreadEnd ? Theme.paddingLarge * 1.5 : Theme.paddingLarge)
+        // Add space for "X more posts" indicator if needed
+        var collapsedIndicatorHeight = collapsedCount > 0 ? Theme.itemSizeSmall : 0
+        return contentColumn.height + bottomPadding + mnu.height + collapsedIndicatorHeight
     }
 
     Column {
         id: contentColumn
+        visible: !isCollapsed
         width: parent.width
         spacing: Theme.paddingSmall
 
         // Repost indicator
-        Item {
+        Row {
             id: repostIndicator
             visible: model && model.type === "repost" && typeof model.repost_by_handle === "string" && model.repost_by_handle.length > 0
-            width: parent.width
-            height: visible ? Theme.itemSizeExtraSmall : 0
+            anchors {
+                left: parent.left
+                leftMargin: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingMedium
+            }
+            spacing: Theme.paddingSmall
 
-            Row {
-                anchors {
-                    left: parent.left
-                    leftMargin: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingMedium
-                    verticalCenter: parent.verticalCenter
-                }
-                spacing: Theme.paddingSmall
+            Icon {
+                source: "image://theme/icon-s-retweet"
+                width: Theme.iconSizeExtraSmall
+                height: width
+                color: Theme.secondaryColor
+            }
 
-                Icon {
-                    source: "image://theme/icon-s-retweet"
-                    width: Theme.iconSizeExtraSmall
-                    height: width
-                    color: Theme.secondaryColor
-                }
-
-                Label {
-                    text: model ? qsTr("Reposted by %1").arg(model.repost_by_display_name || model.repost_by_handle || "") : ""
-                    font.pixelSize: Theme.fontSizeTiny
-                    color: Theme.secondaryColor
-                }
+            Label {
+                text: model ? qsTr("Reposted by %1").arg(model.repost_by_display_name || model.repost_by_handle || "") : ""
+                font.pixelSize: Theme.fontSizeTiny
+                color: Theme.secondaryColor
+                anchors.verticalCenter: parent.verticalCenter
             }
         }
 
@@ -96,6 +112,31 @@ BackgroundItem {
             }
         }
 
+        // Thread position indicator (only on first post of thread)
+        Row {
+            id: threadIndicator
+            visible: isInThread && !isThreadContinuation
+            anchors {
+                left: parent.left
+                leftMargin: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingMedium
+            }
+            spacing: Theme.paddingSmall
+
+            Icon {
+                source: "image://theme/icon-s-task"
+                width: Theme.iconSizeExtraSmall
+                height: width
+                color: Theme.highlightColor
+            }
+
+            Label {
+                text: model ? qsTr("Thread (%1 posts)").arg(model.thread_total || 1) : ""
+                font.pixelSize: Theme.fontSizeTiny
+                color: Theme.highlightColor
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+
         // Main post content row
         Row {
             id: mainRow
@@ -104,29 +145,51 @@ BackgroundItem {
 
             Item { width: Theme.horizontalPageMargin; height: 1 }
 
-            // Avatar
-            Image {
-                id: avatar
+            // For thread continuation: show reply arrow instead of avatar
+            Item {
+                id: avatarContainer
                 width: Theme.iconSizeMedium
-                height: width
-                source: model && model.author_avatar ? model.author_avatar : ""
-                asynchronous: true
-                smooth: true
-                cache: true
-                sourceSize.width: width * 2
-                sourceSize.height: height * 2
+                height: isThreadContinuation ? replyArrow.height : avatar.height
 
-                onStatusChanged: {
-                    if (status === Image.Error)
-                        source = "image://theme/icon-m-contact"
+                // Reply arrow for thread continuation posts
+                Icon {
+                    id: replyArrow
+                    visible: isThreadContinuation
+                    source: "image://theme/icon-s-repost"  // Curved arrow
+                    width: Theme.iconSizeSmall
+                    height: width
+                    color: Theme.secondaryHighlightColor
+                    anchors {
+                        right: parent.right
+                        top: parent.top
+                    }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        pageStack.push(Qt.resolvedUrl("../ProfilePage.qml"), {
-                            actor: model.author_did
-                        })
+                // Avatar (hidden for thread continuation posts)
+                Image {
+                    id: avatar
+                    visible: !isThreadContinuation
+                    width: Theme.iconSizeMedium
+                    height: visible ? width : 0
+                    source: model && model.author_avatar ? model.author_avatar : ""
+                    asynchronous: true
+                    smooth: true
+                    cache: true
+                    sourceSize.width: width * 2
+                    sourceSize.height: height * 2
+
+                    onStatusChanged: {
+                        if (status === Image.Error)
+                            source = "image://theme/icon-m-contact"
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            pageStack.push(Qt.resolvedUrl("../ProfilePage.qml"), {
+                                actor: model.author_did
+                            })
+                        }
                     }
                 }
             }
@@ -137,10 +200,11 @@ BackgroundItem {
                 width: parent.width - avatar.width - Theme.horizontalPageMargin * 2 - Theme.paddingMedium
                 spacing: Theme.paddingSmall
 
-                // Author header
+                // Author header (hidden for thread continuation posts)
                 Item {
+                    visible: !isThreadContinuation
                     width: parent.width
-                    height: authorRow.height
+                    height: visible ? authorRow.height : 0
 
                     Row {
                         id: authorRow
@@ -176,9 +240,9 @@ BackgroundItem {
                     }
                 }
 
-                // Reply indicator
+                // Reply indicator (hidden for thread posts since it's always a self-reply)
                 Row {
-                    visible: model && typeof model.reply_parent_author_handle === "string" && model.reply_parent_author_handle.length > 0
+                    visible: !isInThread && model && typeof model.reply_parent_author_handle === "string" && model.reply_parent_author_handle.length > 0
                     spacing: Theme.paddingSmall
 
                     Icon {
@@ -368,6 +432,52 @@ BackgroundItem {
             }
 
             Item { width: Theme.horizontalPageMargin; height: 1 }
+        }
+    }
+
+    // "X more posts" indicator for collapsed threads
+    Item {
+        id: collapsedIndicator
+        visible: collapsedCount > 0
+        width: parent.width
+        height: visible ? Theme.itemSizeSmall : 0
+        anchors.top: contentColumn.bottom
+        anchors.topMargin: Theme.paddingSmall
+
+        Row {
+            anchors {
+                left: parent.left
+                leftMargin: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingMedium
+                verticalCenter: parent.verticalCenter
+            }
+            spacing: Theme.paddingSmall
+
+            Rectangle {
+                width: Theme.paddingSmall
+                height: Theme.iconSizeSmall
+                color: Theme.secondaryHighlightColor
+                opacity: 0.5
+            }
+
+            Label {
+                text: qsTr("%n more post(s)", "", collapsedCount)
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.highlightColor
+                anchors.verticalCenter: parent.verticalCenter
+
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -Theme.paddingMedium
+                    onClicked: {
+                        // Navigate to full thread view
+                        if (model && model.uri) {
+                            pageStack.push(Qt.resolvedUrl("../ConversationPage.qml"), {
+                                postUri: model.uri
+                            })
+                        }
+                    }
+                }
+            }
         }
     }
 

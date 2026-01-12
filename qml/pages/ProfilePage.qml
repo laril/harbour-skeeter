@@ -189,16 +189,40 @@ Page {
                         }
                     }
 
-                    // Follow status
+                    // Follow status and button row
                     Row {
-                        visible: profile && (profile.is_following || profile.is_followed_by)
                         spacing: Theme.paddingMedium
 
+                        // Follow/Unfollow button (not shown on own profile)
+                        Button {
+                            id: followButton
+                            visible: profile && profile.did !== Logic.conf.accounts[Logic.conf.activeAccount].did
+                            text: profile && profile.is_following ? qsTr("Unfollow") : qsTr("Follow")
+                            preferredWidth: Theme.buttonWidthSmall
+                            enabled: !followBusy
+
+                            onClicked: {
+                                if (profile.is_following) {
+                                    unfollowUser()
+                                } else {
+                                    followUser()
+                                }
+                            }
+
+                            BusyIndicator {
+                                anchors.centerIn: parent
+                                size: BusyIndicatorSize.Small
+                                running: followBusy
+                            }
+                        }
+
+                        // "Follows you" badge
                         Label {
                             visible: profile && profile.is_followed_by
                             text: qsTr("Follows you")
                             font.pixelSize: Theme.fontSizeTiny
                             color: Theme.highlightColor
+                            anchors.verticalCenter: parent.verticalCenter
 
                             Rectangle {
                                 anchors.fill: parent
@@ -246,6 +270,7 @@ Page {
 
     property bool isLoadingMore: false
     property string postsCursor: ""
+    property bool followBusy: false
 
     BusyIndicator {
         anchors.centerIn: parent
@@ -271,6 +296,19 @@ Page {
                 isLoadingMore = false
                 if (messageObject.success) {
                     postsCursor = messageObject.cursor || ""
+                }
+            } else if (messageObject.action === "follow") {
+                followBusy = false
+                if (messageObject.success && messageObject.uri) {
+                    // Update profile with new follow URI
+                    profile.is_following = messageObject.uri
+                    profile = profile // Trigger binding update
+                }
+            } else if (messageObject.action === "unfollow") {
+                followBusy = false
+                if (messageObject.success) {
+                    profile.is_following = ""
+                    profile = profile // Trigger binding update
                 }
             }
         }
@@ -307,6 +345,32 @@ Page {
             },
             model: postsModel,
             mode: "append",
+            conf: Logic.conf
+        })
+    }
+
+    function followUser() {
+        if (!profile || !profile.did) return
+        followBusy = true
+
+        worker.sendMessage({
+            action: "follow",
+            params: {
+                did: profile.did
+            },
+            conf: Logic.conf
+        })
+    }
+
+    function unfollowUser() {
+        if (!profile || !profile.is_following) return
+        followBusy = true
+
+        worker.sendMessage({
+            action: "unfollow",
+            params: {
+                followUri: profile.is_following
+            },
             conf: Logic.conf
         })
     }

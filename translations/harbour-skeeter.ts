@@ -2,6 +2,17 @@
 <!DOCTYPE TS>
 <TS version="2.1">
 <context>
+    <name>BlobUploader</name>
+    <message>
+        <source>Cannot open file: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>File is empty: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ComposePage</name>
     <message>
         <source>Post</source>
@@ -43,6 +54,14 @@
         <source>Add your comment...</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Image upload failed: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not logged in</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ConversationPage</name>
@@ -52,10 +71,6 @@
     </message>
     <message>
         <source>Thread not found</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>now</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -239,6 +254,14 @@ App passwords can be revoked anytime without changing your main password.</sourc
         <source>Follows you</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Unfollow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ReaderPage</name>
@@ -292,6 +315,33 @@ App passwords can be revoked anytime without changing your main password.</sourc
     </message>
     <message>
         <source>Parse error: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search users...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No users found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Try a different search term</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for users</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a name or handle</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -411,6 +461,16 @@ App passwords can be revoked anytime without changing your main password.</sourc
     <message>
         <source>Deleting</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Thread (%1 posts)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more post(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 </TS>

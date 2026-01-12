@@ -1,5 +1,7 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import Sailfish.Pickers 1.0
+import harbour.skeeter 1.0
 import "../lib/API.js" as Logic
 
 Page {
@@ -10,7 +12,9 @@ Page {
     property var quoteTo: null  // { uri, cid, author, author_display_name, text }
     property int maxChars: 300
     property bool isPosting: false
+    property bool isUploading: false
     property int graphemeCount: countGraphemes(toot.text)
+    property var uploadedBlobs: []  // Array of blob references for the post
 
     // Count graphemes (user-perceived characters) instead of UTF-16 code units
     // Bluesky uses graphemes for the 300 character limit
@@ -192,18 +196,107 @@ Page {
                 horizontalAlignment: Text.AlignLeft
             }
 
+            // Attached images preview
+            Flow {
+                id: attachmentFlow
+                width: parent.width - Theme.horizontalPageMargin * 2
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Theme.paddingSmall
+                visible: attachmentModel.count > 0
+
+                Repeater {
+                    model: ListModel { id: attachmentModel }
+
+                    Item {
+                        width: Theme.itemSizeLarge
+                        height: Theme.itemSizeLarge
+
+                        Image {
+                            anchors.fill: parent
+                            source: model.path
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+
+                            BusyIndicator {
+                                anchors.centerIn: parent
+                                size: BusyIndicatorSize.Small
+                                running: model.uploading
+                            }
+
+                            // Upload progress overlay
+                            Rectangle {
+                                visible: model.uploading
+                                anchors.bottom: parent.bottom
+                                width: parent.width * model.progress
+                                height: 4
+                                color: Theme.highlightColor
+                            }
+
+                            // Uploaded indicator
+                            Icon {
+                                visible: model.uploaded && !model.uploading
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.margins: Theme.paddingSmall
+                                source: "image://theme/icon-s-installed"
+                                color: Theme.highlightColor
+                                width: Theme.iconSizeSmall
+                                height: width
+                            }
+                        }
+
+                        // Remove button
+                        IconButton {
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            icon.source: "image://theme/icon-s-clear-opaque-cross"
+                            width: Theme.iconSizeSmall
+                            height: width
+                            enabled: !isPosting && !model.uploading
+                            onClicked: {
+                                // Remove from uploadedBlobs if uploaded
+                                if (model.blobRef) {
+                                    var newBlobs = []
+                                    for (var i = 0; i < uploadedBlobs.length; i++) {
+                                        if (uploadedBlobs[i].ref !== model.blobRef) {
+                                            newBlobs.push(uploadedBlobs[i])
+                                        }
+                                    }
+                                    uploadedBlobs = newBlobs
+                                }
+                                attachmentModel.remove(index)
+                            }
+                        }
+                    }
+                }
+            }
+
             // Bottom toolbar
             Item {
                 width: parent.width
                 height: Theme.itemSizeMedium
 
-                // Character counter
-                Label {
-                    id: charCounter
+                // Add image button
+                IconButton {
+                    id: btnAddImage
                     anchors {
                         left: parent.left
                         leftMargin: Theme.horizontalPageMargin
                         verticalCenter: parent.verticalCenter
+                    }
+                    icon.source: "image://theme/icon-m-image"
+                    icon.color: pressed ? Theme.highlightColor : Theme.primaryColor
+                    enabled: attachmentModel.count < 4 && !isPosting && !isUploading
+                    onClicked: {
+                        pageStack.push(imagePickerPage)
+                    }
+                }
+
+                // Character counter
+                Label {
+                    id: charCounter
+                    anchors {
+                        centerIn: parent
                     }
                     text: (maxChars - graphemeCount).toString()
                     font.pixelSize: Theme.fontSizeMedium
@@ -226,7 +319,7 @@ Page {
                     }
                     icon.source: "image://theme/icon-m-send"
                     icon.color: pressed ? Theme.highlightColor : Theme.primaryColor
-                    enabled: graphemeCount > 0 && graphemeCount <= maxChars && !isPosting
+                    enabled: (graphemeCount > 0 || uploadedBlobs.length > 0) && graphemeCount <= maxChars && !isPosting && !isUploading
                     onClicked: submitPost()
                 }
             }
@@ -314,10 +407,108 @@ Page {
             }
         }
 
+        // Add image embeds if we have uploaded blobs
+        if (uploadedBlobs.length > 0) {
+            params.images = uploadedBlobs
+        }
+
         worker.sendMessage({
             action: "createPost",
             params: params,
             conf: Logic.conf
         })
+    }
+
+    // Image picker component
+    Component {
+        id: imagePickerPage
+        ImagePickerPage {
+            onSelectedContentPropertiesChanged: {
+                var imagePath = selectedContentProperties.filePath
+                var mimeType = selectedContentProperties.mimeType || "image/jpeg"
+
+                // Add to attachment model
+                var idx = attachmentModel.count
+                attachmentModel.append({
+                    path: imagePath,
+                    mimeType: mimeType,
+                    uploading: true,
+                    uploaded: false,
+                    progress: 0,
+                    blobRef: ""
+                })
+
+                // Start upload
+                uploadImage(idx, imagePath, mimeType)
+            }
+        }
+    }
+
+    // Blob uploader
+    BlobUploader {
+        id: blobUploader
+        property int currentIndex: -1
+
+        onProgressChanged: {
+            if (currentIndex >= 0 && currentIndex < attachmentModel.count) {
+                attachmentModel.setProperty(currentIndex, "progress", progress)
+            }
+        }
+
+        onSuccess: {
+            isUploading = false
+            if (currentIndex >= 0 && currentIndex < attachmentModel.count) {
+                attachmentModel.setProperty(currentIndex, "uploading", false)
+                attachmentModel.setProperty(currentIndex, "uploaded", true)
+
+                // Parse response and store blob reference
+                try {
+                    var resp = JSON.parse(response)
+                    if (resp.blob) {
+                        attachmentModel.setProperty(currentIndex, "blobRef", resp.blob.ref.$link || resp.blob.ref)
+
+                        // Add to uploadedBlobs array
+                        var newBlob = {
+                            "$type": "app.bsky.embed.images#image",
+                            image: resp.blob,
+                            alt: ""  // TODO: Add alt text input
+                        }
+                        var blobs = uploadedBlobs.slice()
+                        blobs.push(newBlob)
+                        uploadedBlobs = blobs
+                    }
+                } catch (e) {
+                    console.log("Error parsing blob response:", e)
+                }
+            }
+            currentIndex = -1
+        }
+
+        onFailure: {
+            isUploading = false
+            if (currentIndex >= 0 && currentIndex < attachmentModel.count) {
+                attachmentModel.setProperty(currentIndex, "uploading", false)
+                // Remove failed upload
+                attachmentModel.remove(currentIndex)
+            }
+            errorLabel.text = qsTr("Image upload failed: %1").arg(message)
+            currentIndex = -1
+        }
+    }
+
+    function uploadImage(index, path, mimeType) {
+        var account = Logic.getActiveAccount()
+        if (!account || !account.accessJwt) {
+            errorLabel.text = qsTr("Not logged in")
+            return
+        }
+
+        isUploading = true
+        blobUploader.currentIndex = index
+        blobUploader.file = path
+        blobUploader.mimeType = mimeType
+        blobUploader.uploadUrl = (account.service || "https://bsky.social") + "/xrpc/com.atproto.repo.uploadBlob"
+        blobUploader.authToken = account.accessJwt
+        blobUploader.upload()
     }
 }

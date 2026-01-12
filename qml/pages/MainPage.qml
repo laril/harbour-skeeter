@@ -98,9 +98,7 @@ Page {
 
         Component.onCompleted: {
             updateCurrentTab(0)
-            // Load notifications at startup for badge count
-            tlNotifications.loadData("prepend")
-            tlNotifications.hasLoadedOnce = true
+            // MyList components now self-initialize via onWorkerReadyChanged
         }
     }
 

@@ -59,19 +59,20 @@ ApplicationWindow {
                 Bluesky.setHost(account.service || "https://bsky.social")
                 Bluesky.setSession(account)
 
-                // Try to refresh session
+                // Proceed directly with existing tokens
+                // Token refresh will happen automatically on 401 errors
+                console.log("Proceeding to MainPage with existing session")
+                pageStack.push(Qt.resolvedUrl("./pages/MainPage.qml"))
+
+                // Try to refresh session in background (non-blocking)
                 Bluesky.refreshSession(function(success) {
                     if (success) {
-                        console.log("Session refreshed successfully")
-                        // Update stored session with new tokens
+                        console.log("Session refreshed successfully in background")
                         var session = Bluesky.getSession()
                         session.service = account.service || "https://bsky.social"
                         Logic.saveSession(session)
-
-                        pageStack.push(Qt.resolvedUrl("./pages/MainPage.qml"))
                     } else {
-                        console.log("Session refresh failed, need to login again")
-                        pageStack.push(Qt.resolvedUrl("./pages/LoginPage.qml"))
+                        console.log("Background session refresh failed, will retry on 401")
                     }
                 })
             } else {

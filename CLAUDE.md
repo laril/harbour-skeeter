@@ -135,6 +135,84 @@ Label {
 }
 ```
 
+## Code Style
+
+### Avoid Repetition (DRY)
+Extract common patterns into helper functions. For example, feed processing logic should be in a shared function rather than duplicated across timeline, discover, and profile handlers.
+
+```javascript
+// GOOD - shared helper
+function processFeedResponse(msg, response, error) { /* ... */ }
+
+function handleGetTimeline(msg) {
+    getTimeline(params, function(response, error) {
+        processFeedResponse(msg, response, error);
+    });
+}
+
+// BAD - duplicated code in each handler
+function handleGetTimeline(msg) {
+    getTimeline(params, function(response, error) {
+        // 30 lines of parsing/processing duplicated everywhere
+    });
+}
+```
+
+## Thread Reordering Algorithm
+
+Social media APIs typically return posts in reverse chronological order (newest first). When a user posts a thread (multiple consecutive replies to themselves), the posts appear in wrong reading order. This algorithm reorders self-threads for proper reading flow.
+
+### Detection Logic
+A "self-thread" is a chain of posts where each post replies to the previous one, all by the same author:
+```
+Post C (newest) → replies to B → by @user
+Post B          → replies to A → by @user
+Post A (oldest) → root post    → by @user
+```
+
+### Algorithm Steps
+1. **Parse posts** with parent author info:
+   ```javascript
+   item['author_did'] = post.author.did;
+   item['reply_parent_uri'] = post.record.reply.parent.uri;
+   item['reply_parent_author_did'] = replyContext.parent.author.did;
+   item['is_self_thread'] = item['reply_parent_author_did'] === item['author_did'];
+   ```
+
+2. **Build URI lookup map** for O(1) parent lookups:
+   ```javascript
+   var uriToItem = {};
+   for (var i = 0; i < items.length; i++) {
+       uriToItem[items[i].uri] = items[i];
+   }
+   ```
+
+3. **Walk thread chains** from newest to oldest:
+   ```javascript
+   var chain = [];
+   var current = item;
+   while (current && current.is_self_thread && uriToItem[current.reply_parent_uri]) {
+       chain.push(current);
+       current = uriToItem[current.reply_parent_uri];
+   }
+   chain.push(current); // Add root post
+   chain.reverse();     // [oldest, ..., newest]
+   ```
+
+4. **Add position metadata** for UI display:
+   ```javascript
+   item['thread_position'] = j + 1;  // 1, 2, 3...
+   item['thread_total'] = chain.length;
+   item['is_thread_start'] = (j === 0);
+   item['is_thread_end'] = (j === chain.length - 1);
+   ```
+
+### Mastodon Adaptation (harbour-tooter)
+The same approach applies with different field names:
+- `account_id` instead of `author_did`
+- `in_reply_to_id` / `in_reply_to_account_id` for reply detection
+- Parent author info may need separate API call if not in feed response
+
 ## Reference Project
 
 harbour-tooter (Mastodon client) at `../harbour-tooter/` serves as the template for UI patterns and Sailfish conventions.

@@ -148,8 +148,10 @@ var modelTLprofile = Qt.createQmlObject('import QtQuick 2.0; ListModel { dynamic
 var modelTLsearch = Qt.createQmlObject('import QtQuick 2.0; ListModel { dynamicRoles: true }', Qt.application, 'InternalQmlObject');
 
 function clearModels() {
-    [modelTLhome, modelTLdiscover, modelTLnotifications, modelTLprofile, modelTLsearch]
-        .forEach(function(m) { m.clear(); });
+    var models = [modelTLhome, modelTLdiscover, modelTLnotifications, modelTLprofile, modelTLsearch];
+    for (var i = 0; i < models.length; i++) {
+        models[i].clear();
+    }
 }
 
 // Notification generator for system notifications
