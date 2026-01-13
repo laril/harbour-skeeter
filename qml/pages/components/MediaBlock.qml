@@ -35,7 +35,8 @@ Item {
                 property real aspectRatio: model.aspect_ratio || 1.78
 
                 width: mediaCount === 1 ? gridContainer.width : (gridContainer.width - Theme.paddingSmall) / 2
-                height: mediaCount === 1 ? width / (isVideo ? aspectRatio : 1.67) : width
+                // Use fixed landscape aspect ratio for preview thumbnails (videos show full aspect on click)
+                height: mediaCount === 1 ? width / 1.67 : width
 
                 Image {
                     id: mediaImage
