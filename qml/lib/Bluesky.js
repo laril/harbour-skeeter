@@ -497,3 +497,38 @@ function searchActors(query, cursor, limit, callback) {
     }
     get("app.bsky.actor.searchActors", params, callback);
 }
+
+function searchPosts(query, cursor, limit, callback) {
+    var params = {
+        q: query,
+        limit: limit || 25
+    };
+    if (cursor) {
+        params.cursor = cursor;
+    }
+    get("app.bsky.feed.searchPosts", params, callback);
+}
+
+// Mute/Block
+
+function muteActor(did, callback) {
+    post("app.bsky.graph.muteActor", { actor: did }, callback);
+}
+
+function unmuteActor(did, callback) {
+    post("app.bsky.graph.unmuteActor", { actor: did }, callback);
+}
+
+function blockActor(did, callback) {
+    var record = {
+        "$type": "app.bsky.graph.block",
+        subject: did,
+        createdAt: new Date().toISOString()
+    };
+    createRecord("app.bsky.graph.block", record, callback);
+}
+
+function unblockActor(blockUri, callback) {
+    var rkey = extractRkey(blockUri);
+    deleteRecord("app.bsky.graph.block", rkey, callback);
+}

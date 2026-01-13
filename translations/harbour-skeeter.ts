@@ -184,6 +184,10 @@ App passwords can be revoked anytime without changing your main password.</sourc
         <source>Loading...</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>NotificationItem</name>
@@ -260,6 +264,22 @@ App passwords can be revoked anytime without changing your main password.</sourc
     </message>
     <message>
         <source>Follow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unblock</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Block</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -342,6 +362,30 @@ App passwords can be revoked anytime without changing your main password.</sourc
     </message>
     <message>
         <source>Enter a name or handle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search posts...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Users</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No posts found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for posts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a search term</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

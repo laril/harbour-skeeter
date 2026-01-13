@@ -176,6 +176,10 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta pääsalasanaa.</tra
         <translation>Oma profiili</translation>
     </message>
     <message>
+        <source>Search</source>
+        <translation>Haku</translation>
+    </message>
+    <message>
         <source>New Post</source>
         <translation>Uusi julkaisu</translation>
     </message>
@@ -271,6 +275,22 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta pääsalasanaa.</tra
         <source>Follow</source>
         <translation>Seuraa</translation>
     </message>
+    <message>
+        <source>Mute</source>
+        <translation>Mykistä</translation>
+    </message>
+    <message>
+        <source>Unmute</source>
+        <translation>Poista mykistys</translation>
+    </message>
+    <message>
+        <source>Block</source>
+        <translation>Estä</translation>
+    </message>
+    <message>
+        <source>Unblock</source>
+        <translation>Poista esto</translation>
+    </message>
 </context>
 <context>
     <name>ReaderPage</name>
@@ -338,8 +358,24 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta pääsalasanaa.</tra
         <translation>Hae käyttäjiä...</translation>
     </message>
     <message>
+        <source>Search posts...</source>
+        <translation>Hae julkaisuja...</translation>
+    </message>
+    <message>
+        <source>Users</source>
+        <translation>Käyttäjät</translation>
+    </message>
+    <message>
+        <source>Posts</source>
+        <translation>Julkaisut</translation>
+    </message>
+    <message>
         <source>No users found</source>
         <translation>Käyttäjiä ei löytynyt</translation>
+    </message>
+    <message>
+        <source>No posts found</source>
+        <translation>Julkaisuja ei löytynyt</translation>
     </message>
     <message>
         <source>Try a different search term</source>
@@ -350,8 +386,16 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta pääsalasanaa.</tra
         <translation>Hae käyttäjiä</translation>
     </message>
     <message>
+        <source>Search for posts</source>
+        <translation>Hae julkaisuja</translation>
+    </message>
+    <message>
         <source>Enter a name or handle</source>
         <translation>Syötä nimi tai käyttäjänimi</translation>
+    </message>
+    <message>
+        <source>Enter a search term</source>
+        <translation>Syötä hakusana</translation>
     </message>
 </context>
 <context>

@@ -238,6 +238,24 @@ WorkerScript.onMessage = function(msg) {
     case "deletePost":
         handleDeletePost(msg);
         break;
+    case "searchActors":
+        handleSearchActors(msg);
+        break;
+    case "searchPosts":
+        handleSearchPosts(msg);
+        break;
+    case "muteActor":
+        handleMuteActor(msg);
+        break;
+    case "unmuteActor":
+        handleUnmuteActor(msg);
+        break;
+    case "blockActor":
+        handleBlockActor(msg);
+        break;
+    case "unblockActor":
+        handleUnblockActor(msg);
+        break;
     default:
         if (debug) console.log("Unknown action: " + msg.action);
     }
@@ -651,6 +669,132 @@ function handleDeletePost(msg) {
     });
 }
 
+function handleSearchActors(msg) {
+    searchActors(msg.params.query, msg.params.cursor, msg.params.limit || 30, function(response, error) {
+        if (error) {
+            sendWorkerMessage({
+                action: msg.action,
+                success: false,
+                error: error
+            });
+            return;
+        }
+
+        var actors = response.actors || [];
+        var items = [];
+
+        for (var i = 0; i < actors.length; i++) {
+            var actor = actors[i];
+            items.push({
+                did: actor.did,
+                handle: actor.handle,
+                display_name: actor.displayName || actor.handle,
+                avatar: loadImages ? (actor.avatar || '') : '',
+                description: actor.description || '',
+                is_following: actor.viewer && actor.viewer.following ? actor.viewer.following : ''
+            });
+        }
+
+        // Add to model
+        if (msg.model) {
+            msg.model.sync();
+            for (var j = 0; j < items.length; j++) {
+                msg.model.append(items[j]);
+            }
+            msg.model.sync();
+        }
+
+        sendWorkerMessage({
+            action: msg.action,
+            success: true,
+            cursor: response.cursor || ''
+        });
+    });
+}
+
+function handleSearchPosts(msg) {
+    searchPosts(msg.params.query, msg.params.cursor, msg.params.limit || 30, function(response, error) {
+        if (error) {
+            sendWorkerMessage({
+                action: msg.action,
+                success: false,
+                error: error
+            });
+            return;
+        }
+
+        var posts = response.posts || [];
+        var items = [];
+
+        for (var i = 0; i < posts.length; i++) {
+            var parsed = parsePost(posts[i], null, null);
+            if (parsed) {
+                items.push(parsed);
+            }
+        }
+
+        // Add to model
+        if (msg.model) {
+            msg.model.sync();
+            for (var j = 0; j < items.length; j++) {
+                msg.model.append(items[j]);
+            }
+            msg.model.sync();
+        }
+
+        sendWorkerMessage({
+            action: msg.action,
+            success: true,
+            cursor: response.cursor || ''
+        });
+    });
+}
+
+function handleMuteActor(msg) {
+    muteActor(msg.params.did, function(response, error) {
+        sendWorkerMessage({
+            action: msg.action,
+            success: !error,
+            did: msg.params.did,
+            error: error
+        });
+    });
+}
+
+function handleUnmuteActor(msg) {
+    unmuteActor(msg.params.did, function(response, error) {
+        sendWorkerMessage({
+            action: msg.action,
+            success: !error,
+            did: msg.params.did,
+            error: error
+        });
+    });
+}
+
+function handleBlockActor(msg) {
+    blockActor(msg.params.did, function(response, error) {
+        sendWorkerMessage({
+            action: msg.action,
+            success: !error,
+            did: msg.params.did,
+            uri: response && response.uri ? response.uri : '',
+            error: error
+        });
+    });
+}
+
+function handleUnblockActor(msg) {
+    unblockActor(msg.params.blockUri, function(response, error) {
+        sendWorkerMessage({
+            action: msg.action,
+            success: !error,
+            did: msg.params.did,
+            error: error
+        });
+    });
+}
+
 // Parse a Bluesky post into our model format
 function parsePost(post, reason, replyContext) {
     if (!post) return null;
@@ -948,7 +1092,7 @@ function parseProfile(data) {
         is_following: data.viewer && data.viewer.following ? data.viewer.following : '',
         is_followed_by: data.viewer && data.viewer.followedBy ? data.viewer.followedBy : '',
         is_muted: data.viewer && data.viewer.muted ? true : false,
-        is_blocked: data.viewer && data.viewer.blocking ? true : false,
+        blocking_uri: data.viewer && data.viewer.blocking ? data.viewer.blocking : '',
         created_at: data.createdAt ? new Date(data.createdAt) : null
     };
 }

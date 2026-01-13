@@ -94,6 +94,12 @@ SilicaListView {
             }
         }
         MenuItem {
+            text: qsTr("Search")
+            onClicked: {
+                pageStack.push(Qt.resolvedUrl("../SearchPage.qml"))
+            }
+        }
+        MenuItem {
             text: qsTr("New Post")
             onClicked: {
                 pageStack.push(Qt.resolvedUrl("../ComposePage.qml"))
@@ -262,6 +268,7 @@ SilicaListView {
         onTriggered: refreshInProgress = false
     }
 
+    // Background refresh timer - only runs when app is active in foreground
     Timer {
         triggeredOnStart: false
         interval: {
@@ -269,7 +276,7 @@ SilicaListView {
             if (title === "Notifications") return 3 * 60 * 1000
             return 10 * 60 * 1000
         }
-        running: workerReady && (isCurrentTab || notifier)
+        running: workerReady && (isCurrentTab || notifier) && Qt.application.active
         repeat: true
         onTriggered: {
             if (debug) console.log(title + ' timer triggered')

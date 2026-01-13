@@ -33,6 +33,30 @@ Page {
                     Qt.openUrlExternally("https://bsky.app/profile/" + handle)
                 }
             }
+            MenuItem {
+                visible: profile && profile.did !== Logic.conf.accounts[Logic.conf.activeAccount].did
+                text: profile && profile.is_muted ? qsTr("Unmute") : qsTr("Mute")
+                enabled: !muteBusy
+                onClicked: {
+                    if (profile.is_muted) {
+                        unmuteUser()
+                    } else {
+                        muteUser()
+                    }
+                }
+            }
+            MenuItem {
+                visible: profile && profile.did !== Logic.conf.accounts[Logic.conf.activeAccount].did
+                text: profile && profile.blocking_uri ? qsTr("Unblock") : qsTr("Block")
+                enabled: !blockBusy
+                onClicked: {
+                    if (profile.blocking_uri) {
+                        unblockUser()
+                    } else {
+                        blockUser()
+                    }
+                }
+            }
         }
 
         Column {
@@ -271,6 +295,8 @@ Page {
     property bool isLoadingMore: false
     property string postsCursor: ""
     property bool followBusy: false
+    property bool muteBusy: false
+    property bool blockBusy: false
 
     BusyIndicator {
         anchors.centerIn: parent
@@ -309,6 +335,30 @@ Page {
                 if (messageObject.success) {
                     profile.is_following = ""
                     profile = profile // Trigger binding update
+                }
+            } else if (messageObject.action === "muteActor") {
+                muteBusy = false
+                if (messageObject.success) {
+                    profile.is_muted = true
+                    profile = profile
+                }
+            } else if (messageObject.action === "unmuteActor") {
+                muteBusy = false
+                if (messageObject.success) {
+                    profile.is_muted = false
+                    profile = profile
+                }
+            } else if (messageObject.action === "blockActor") {
+                blockBusy = false
+                if (messageObject.success && messageObject.uri) {
+                    profile.blocking_uri = messageObject.uri
+                    profile = profile
+                }
+            } else if (messageObject.action === "unblockActor") {
+                blockBusy = false
+                if (messageObject.success) {
+                    profile.blocking_uri = ""
+                    profile = profile
                 }
             }
         }
@@ -370,6 +420,59 @@ Page {
             action: "unfollow",
             params: {
                 followUri: profile.is_following
+            },
+            conf: Logic.conf
+        })
+    }
+
+    function muteUser() {
+        if (!profile || !profile.did) return
+        muteBusy = true
+
+        worker.sendMessage({
+            action: "muteActor",
+            params: {
+                did: profile.did
+            },
+            conf: Logic.conf
+        })
+    }
+
+    function unmuteUser() {
+        if (!profile || !profile.did) return
+        muteBusy = true
+
+        worker.sendMessage({
+            action: "unmuteActor",
+            params: {
+                did: profile.did
+            },
+            conf: Logic.conf
+        })
+    }
+
+    function blockUser() {
+        if (!profile || !profile.did) return
+        blockBusy = true
+
+        worker.sendMessage({
+            action: "blockActor",
+            params: {
+                did: profile.did
+            },
+            conf: Logic.conf
+        })
+    }
+
+    function unblockUser() {
+        if (!profile || !profile.blocking_uri) return
+        blockBusy = true
+
+        worker.sendMessage({
+            action: "unblockActor",
+            params: {
+                blockUri: profile.blocking_uri,
+                did: profile.did
             },
             conf: Logic.conf
         })
