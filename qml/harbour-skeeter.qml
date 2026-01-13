@@ -60,19 +60,18 @@ ApplicationWindow {
                 Bluesky.setSession(account)
 
                 // Proceed directly with existing tokens
-                // Token refresh will happen automatically on 401 errors
+                // Token refresh will happen automatically on 401 errors in the worker
+                // Note: We don't refresh here to avoid race condition - refresh tokens are single-use
                 console.log("Proceeding to MainPage with existing session")
                 pageStack.push(Qt.resolvedUrl("./pages/MainPage.qml"))
 
-                // Try to refresh session in background (non-blocking)
-                Bluesky.refreshSession(function(success) {
-                    if (success) {
-                        console.log("Session refreshed successfully in background")
-                        var session = Bluesky.getSession()
-                        session.service = account.service || "https://bsky.social"
-                        Logic.saveSession(session)
+                // Fetch notification preferences in background
+                Bluesky.getNotificationPreferences(function(response, error) {
+                    if (response && response.preferences) {
+                        console.log("Notification preferences loaded")
+                        Logic.conf['notificationPrefs'] = response.preferences
                     } else {
-                        console.log("Background session refresh failed, will retry on 401")
+                        console.log("Failed to load notification preferences, using defaults")
                     }
                 })
             } else {

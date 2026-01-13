@@ -21,7 +21,7 @@ Item {
         Repeater {
             model: ListModel {
                 ListElement { name: "home"; icon: "image://theme/icon-m-home" }
-                ListElement { name: "discover"; icon: "image://theme/icon-m-search" }
+                ListElement { name: "discover"; icon: "image://theme/icon-m-levels" }
                 ListElement { name: "notifications"; icon: "image://theme/icon-m-alarm" }
             }
 
@@ -54,7 +54,7 @@ Item {
         Repeater {
             model: ListModel {
                 ListElement { name: "home"; icon: "image://theme/icon-m-home" }
-                ListElement { name: "discover"; icon: "image://theme/icon-m-search" }
+                ListElement { name: "discover"; icon: "image://theme/icon-m-levels" }
                 ListElement { name: "notifications"; icon: "image://theme/icon-m-alarm" }
             }
 

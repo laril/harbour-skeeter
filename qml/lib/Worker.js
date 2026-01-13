@@ -259,8 +259,9 @@ function handleGetNotifications(msg) {
         }
 
         var items = [];
-        var subjectUris = [];
-        var subjectUriToItems = {}; // Map URI to notification items that need it
+        var postUris = [];        // Direct post URIs
+        var repostUris = [];      // Repost URIs that need resolution
+        var repostUriToItems = {}; // Map repost URI to notification items
 
         if (response && response.notifications) {
             for (var i = 0; i < response.notifications.length; i++) {
@@ -268,51 +269,128 @@ function handleGetNotifications(msg) {
                 if (item) {
                     items.push(item);
 
-                    // Collect subject URIs for like/repost notifications
-                    if ((item.type === 'like' || item.type === 'repost') && item.subject_uri) {
-                        if (!subjectUriToItems[item.subject_uri]) {
-                            subjectUriToItems[item.subject_uri] = [];
-                            subjectUris.push(item.subject_uri);
+                    // Collect subject URIs for like/repost notifications (including via-repost types)
+                    var isLikeType = (item.type === 'like' || item.type === 'like-via-repost');
+                    var isRepostType = (item.type === 'repost' || item.type === 'repost-via-repost');
+                    if ((isLikeType || isRepostType) && item.subject_uri) {
+                        // Check if this is a repost URI (needs resolution) or post URI (direct)
+                        if (item.subject_uri.indexOf('/app.bsky.feed.repost/') !== -1) {
+                            // This is a repost URI - need to resolve it first
+                            if (!repostUriToItems[item.subject_uri]) {
+                                repostUriToItems[item.subject_uri] = [];
+                                repostUris.push(item.subject_uri);
+                            }
+                            repostUriToItems[item.subject_uri].push(item);
+                        } else {
+                            // This is a regular post URI
+                            postUris.push(item.subject_uri);
                         }
-                        subjectUriToItems[item.subject_uri].push(item);
                     }
                 }
             }
         }
 
-        // If we have subject posts to fetch, get them
-        if (subjectUris.length > 0) {
-            // Bluesky API limits to 25 URIs per request
-            var urisToFetch = subjectUris.slice(0, 25);
-            getPosts(urisToFetch, function(postsResponse, postsError) {
-                if (!postsError && postsResponse && postsResponse.posts) {
-                    // Merge post content into notifications
-                    for (var j = 0; j < postsResponse.posts.length; j++) {
-                        var post = postsResponse.posts[j];
-                        var uri = post.uri;
-                        if (subjectUriToItems[uri]) {
-                            var text = post.record && post.record.text ? post.record.text : '';
-                            var notifItems = subjectUriToItems[uri];
-                            for (var k = 0; k < notifItems.length; k++) {
-                                notifItems[k].subject_text = text;
-                            }
-                        }
-                    }
-                }
-
-                // Add to model and send response
-                finishNotifications(msg, items, response);
+        // First resolve any repost URIs to their original post URIs
+        if (repostUris.length > 0) {
+            resolveRepostUris(repostUris, repostUriToItems, function(resolvedPostUris) {
+                // Combine with direct post URIs
+                var allPostUris = postUris.concat(resolvedPostUris);
+                fetchPostsAndFinish(msg, items, response, allPostUris);
             });
         } else {
-            // No subject posts to fetch, finish immediately
-            finishNotifications(msg, items, response);
+            fetchPostsAndFinish(msg, items, response, postUris);
         }
     });
 }
 
+// Resolve repost URIs to their original post URIs
+function resolveRepostUris(repostUris, repostUriToItems, callback) {
+    var resolvedPostUris = [];
+    var pendingCount = repostUris.length;
+
+    if (pendingCount === 0) {
+        callback(resolvedPostUris);
+        return;
+    }
+
+    for (var i = 0; i < repostUris.length; i++) {
+        (function(repostUri) {
+            getRecord(repostUri, function(recordResponse, recordError) {
+                if (!recordError && recordResponse && recordResponse.value && recordResponse.value.subject) {
+                    var originalPostUri = recordResponse.value.subject.uri;
+                    // Update all notification items that referenced this repost
+                    var notifItems = repostUriToItems[repostUri];
+                    for (var j = 0; j < notifItems.length; j++) {
+                        notifItems[j].subject_uri = originalPostUri;
+                    }
+                    resolvedPostUris.push(originalPostUri);
+                }
+                pendingCount--;
+                if (pendingCount === 0) {
+                    callback(resolvedPostUris);
+                }
+            });
+        })(repostUris[i]);
+    }
+}
+
+// Fetch post content and finish notification processing
+function fetchPostsAndFinish(msg, items, response, postUris) {
+    if (postUris.length === 0) {
+        finishNotifications(msg, items, response);
+        return;
+    }
+
+    // Build map of URI to items for updating
+    var uriToItems = {};
+    for (var i = 0; i < items.length; i++) {
+        var item = items[i];
+        if (item.subject_uri && postUris.indexOf(item.subject_uri) !== -1) {
+            if (!uriToItems[item.subject_uri]) {
+                uriToItems[item.subject_uri] = [];
+            }
+            uriToItems[item.subject_uri].push(item);
+        }
+    }
+
+    // Dedupe URIs
+    var uniqueUris = [];
+    var seen = {};
+    for (var j = 0; j < postUris.length; j++) {
+        if (!seen[postUris[j]]) {
+            seen[postUris[j]] = true;
+            uniqueUris.push(postUris[j]);
+        }
+    }
+
+    // Bluesky API limits to 25 URIs per request
+    var urisToFetch = uniqueUris.slice(0, 25);
+    getPosts(urisToFetch, function(postsResponse, postsError) {
+        if (!postsError && postsResponse && postsResponse.posts) {
+            // Merge post content into notifications
+            for (var k = 0; k < postsResponse.posts.length; k++) {
+                var post = postsResponse.posts[k];
+                var uri = post.uri;
+                if (uriToItems[uri]) {
+                    var text = post.record && post.record.text ? post.record.text : '';
+                    var notifItems = uriToItems[uri];
+                    for (var l = 0; l < notifItems.length; l++) {
+                        notifItems[l].subject_text = text;
+                    }
+                }
+            }
+        }
+
+        finishNotifications(msg, items, response);
+    });
+}
+
 function finishNotifications(msg, items, response) {
+    // Get notification preferences from config
+    var notifPrefs = msg.conf && msg.conf.notificationPrefs ? msg.conf.notificationPrefs : null;
+
     // Group notifications by subject_uri for likes and reposts
-    var groupedItems = groupNotifications(items);
+    var groupedItems = groupNotifications(items, notifPrefs);
 
     // IMPORTANT: Don't modify the model from WorkerScript for notifications
     // This causes race conditions with QML bindings. Instead, send the data back
@@ -328,22 +406,35 @@ function finishNotifications(msg, items, response) {
     });
 }
 
-function groupNotifications(items) {
+function groupNotifications(items, notifPrefs) {
     var grouped = [];
     var likeGroups = {}; // subject_uri -> array of notifications
     var repostGroups = {}; // subject_uri -> array of notifications
 
+    // Check if via-repost notifications should be shown (default: show them)
+    var showLikeViaRepost = !notifPrefs || !notifPrefs.likeViaRepost || notifPrefs.likeViaRepost.list !== false;
+    var showRepostViaRepost = !notifPrefs || !notifPrefs.repostViaRepost || notifPrefs.repostViaRepost.list !== false;
+
     for (var i = 0; i < items.length; i++) {
         var item = items[i];
 
-        if (item.type === 'like') {
+        // Handle like and like-via-repost (group together)
+        if (item.type === 'like' || item.type === 'like-via-repost') {
+            // Filter out like-via-repost if disabled in preferences
+            if (item.type === 'like-via-repost' && !showLikeViaRepost) {
+                continue;
+            }
             // Group all likes by subject_uri (use 'unknown' if no subject_uri)
             var likeKey = item.subject_uri || 'unknown_' + i;
             if (!likeGroups[likeKey]) {
                 likeGroups[likeKey] = [];
             }
             likeGroups[likeKey].push(item);
-        } else if (item.type === 'repost') {
+        } else if (item.type === 'repost' || item.type === 'repost-via-repost') {
+            // Filter out repost-via-repost if disabled in preferences
+            if (item.type === 'repost-via-repost' && !showRepostViaRepost) {
+                continue;
+            }
             // Group all reposts by subject_uri (use 'unknown' if no subject_uri)
             var repostKey = item.subject_uri || 'unknown_' + i;
             if (!repostGroups[repostKey]) {
@@ -767,18 +858,21 @@ function parseNotification(notif) {
             item['subject_text'] = notif.record.text || '';
             item['content'] = renderFacets(item['subject_text'], notif.record.facets || []);
         }
-        // For likes/reposts, reasonSubject is the target post
-        if (notif.reasonSubject) {
-            item['subject_uri'] = notif.reasonSubject;
-        }
+    }
+
+    // For likes/reposts (including via-repost), reasonSubject is the target post (top-level field)
+    if (notif.reasonSubject) {
+        item['subject_uri'] = notif.reasonSubject;
     }
 
     // Type icons
     switch (notif.reason) {
     case 'like':
+    case 'like-via-repost':
         item['typeIcon'] = 'image://theme/icon-s-favorite';
         break;
     case 'repost':
+    case 'repost-via-repost':
         item['typeIcon'] = 'image://theme/icon-s-retweet';
         break;
     case 'follow':

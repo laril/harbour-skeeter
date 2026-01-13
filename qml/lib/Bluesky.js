@@ -353,6 +353,26 @@ function getUnreadCount(callback) {
     get("app.bsky.notification.getUnreadCount", {}, callback);
 }
 
+function getNotificationPreferences(callback) {
+    get("app.bsky.notification.getPreferences", {}, callback);
+}
+
+// Get a single record by URI
+function getRecord(uri, callback) {
+    // Parse AT URI: at://did/collection/rkey
+    var parts = uri.replace("at://", "").split("/");
+    if (parts.length < 3) {
+        callback(null, { error: "Invalid URI" });
+        return;
+    }
+    var params = {
+        repo: parts[0],
+        collection: parts[1],
+        rkey: parts[2]
+    };
+    get("com.atproto.repo.getRecord", params, callback);
+}
+
 // Record creation helpers
 
 function createRecord(collection, record, callback) {

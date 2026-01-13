@@ -28,7 +28,7 @@
     </message>
     <message>
         <source>Replying to @%1</source>
-        <translation>Vastaus kayttajalle @%1</translation>
+        <translation>Vastaus käyttäjälle @%1</translation>
     </message>
     <message>
         <source>Write your reply...</source>
@@ -36,11 +36,11 @@
     </message>
     <message>
         <source>Failed to post. Please try again.</source>
-        <translation>Julkaisu epaonnistui. Yrita uudelleen.</translation>
+        <translation>Julkaisu epäonnistui. Yritä uudelleen.</translation>
     </message>
     <message>
         <source>What&apos;s on your mind?</source>
-        <translation>Mita mielessasi liikkuu?</translation>
+        <translation>Mitä mielessäsi liikkuu?</translation>
     </message>
     <message>
         <source>Quote</source>
@@ -48,11 +48,11 @@
     </message>
     <message>
         <source>Quoting @%1</source>
-        <translation>Lainataan kayttajaa @%1</translation>
+        <translation>Lainataan käyttäjää @%1</translation>
     </message>
     <message>
         <source>Add your comment...</source>
-        <translation>Lisaa kommenttisi...</translation>
+        <translation>Lisää kommenttisi...</translation>
     </message>
     <message>
         <source>Image upload failed: %1</source>
@@ -71,7 +71,7 @@
     </message>
     <message>
         <source>Thread not found</source>
-        <translation>Ketjua ei loytynyt</translation>
+        <translation>Ketjua ei löytynyt</translation>
     </message>
 </context>
 <context>
@@ -90,11 +90,11 @@
     </message>
     <message>
         <source>Handle or Email</source>
-        <translation>Kayttajanimi tai sahkoposti</translation>
+        <translation>Käyttäjänimi tai sähköposti</translation>
     </message>
     <message>
         <source>yourname.bsky.social or email</source>
-        <translation>nimesi.bsky.social tai sahkoposti</translation>
+        <translation>nimesi.bsky.social tai sähköposti</translation>
     </message>
     <message>
         <source>App Password</source>
@@ -114,7 +114,7 @@
     </message>
     <message>
         <source>Login failed. Please check your credentials.</source>
-        <translation>Kirjautuminen epaonnistui. Tarkista tunnuksesi.</translation>
+        <translation>Kirjautuminen epäonnistui. Tarkista tunnuksesi.</translation>
     </message>
     <message>
         <source>xxxx-xxxx-xxxx-xxxx</source>
@@ -129,14 +129,14 @@
 4. Enter it above
 
 App passwords can be revoked anytime without changing your main password.</source>
-        <translation>Turvallisuussyista Bluesky kayttaa sovellussalasanoja paaasalasanan sijaan.
+        <translation>Turvallisuussyistä Bluesky käyttää sovellussalasanoja pääsalasanan sijaan.
 
 1. Mene asetuksiin Bluesky-sovelluksessa tai verkkosivulla
 2. Siirry kohtaan &apos;Sovellussalasanat&apos;
 3. Luo uusi sovellussalasana
-4. Syota se ylla olevaan kenttaan
+4. Syötä se yllä olevaan kenttään
 
-Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</translation>
+Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta pääsalasanaa.</translation>
     </message>
 </context>
 <context>
@@ -151,7 +151,7 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Discover</source>
-        <translation>Loyda</translation>
+        <translation>Löydä</translation>
     </message>
 </context>
 <context>
@@ -162,7 +162,7 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Show Alt Text</source>
-        <translation>Nayta vaihtoehtoinen teksti</translation>
+        <translation>Näytä vaihtoehtoinen teksti</translation>
     </message>
 </context>
 <context>
@@ -181,11 +181,11 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Reload</source>
-        <translation>Paivita</translation>
+        <translation>Päivitä</translation>
     </message>
     <message>
         <source>Nothing found</source>
-        <translation>Ei loytynyt mitaan</translation>
+        <translation>Ei löytynyt mitään</translation>
     </message>
     <message>
         <source>Loading...</source>
@@ -196,7 +196,7 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     <name>NotificationItem</name>
     <message>
         <source>%1 liked your post</source>
-        <translation>%1 tykkasi julkaisustasi</translation>
+        <translation>%1 tykkäsi julkaisustasi</translation>
     </message>
     <message>
         <source>%1 reposted your post</source>
@@ -221,8 +221,8 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     <message numerus="yes">
         <source>%1 and %n other(s) liked your post</source>
         <translation>
-            <numerusform>%1 ja %n muu tykkasi julkaisustasi</numerusform>
-            <numerusform>%1 ja %n muuta tykkasi julkaisustasi</numerusform>
+            <numerusform>%1 ja %n muu tykkäsi julkaisustasi</numerusform>
+            <numerusform>%1 ja %n muuta tykkäsi julkaisustasi</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -241,7 +241,7 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     <name>ProfilePage</name>
     <message>
         <source>Refresh</source>
-        <translation>Paivita</translation>
+        <translation>Päivitä</translation>
     </message>
     <message>
         <source>Open in Browser</source>
@@ -265,11 +265,11 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Unfollow</source>
-        <translation type="unfinished"></translation>
+        <translation>Lopeta seuraaminen</translation>
     </message>
     <message>
         <source>Follow</source>
-        <translation type="unfinished"></translation>
+        <translation>Seuraa</translation>
     </message>
 </context>
 <context>
@@ -296,19 +296,19 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Network error - could not connect</source>
-        <translation>Verkkovirhe - yhteytta ei saatu</translation>
+        <translation>Verkkovirhe - yhteyttä ei saatu</translation>
     </message>
     <message>
         <source>This site requires login or blocks reader mode</source>
-        <translation>Tama sivusto vaatii kirjautumisen tai estaa lukutilan</translation>
+        <translation>Tämä sivusto vaatii kirjautumisen tai estää lukutilan</translation>
     </message>
     <message>
         <source>This site blocks automated access</source>
-        <translation>Tama sivusto estaa automaattisen paasyn</translation>
+        <translation>Tämä sivusto estää automaattisen pääsyn</translation>
     </message>
     <message>
         <source>Article not found</source>
-        <translation>Artikkelia ei loytynyt</translation>
+        <translation>Artikkelia ei löytynyt</translation>
     </message>
     <message>
         <source>Could not load article (HTTP %1)</source>
@@ -320,38 +320,38 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Could not extract article content</source>
-        <translation>Artikkelin sisaltoa ei voitu poimia</translation>
+        <translation>Artikkelin sisältöä ei voitu poimia</translation>
     </message>
     <message>
         <source>Parse error: %1</source>
-        <translation>Jasennysvirhe: %1</translation>
+        <translation>Jäsennysvirhe: %1</translation>
     </message>
 </context>
 <context>
     <name>SearchPage</name>
     <message>
         <source>Search</source>
-        <translation type="unfinished"></translation>
+        <translation>Haku</translation>
     </message>
     <message>
         <source>Search users...</source>
-        <translation type="unfinished"></translation>
+        <translation>Hae käyttäjiä...</translation>
     </message>
     <message>
         <source>No users found</source>
-        <translation type="unfinished"></translation>
+        <translation>Käyttäjiä ei löytynyt</translation>
     </message>
     <message>
         <source>Try a different search term</source>
-        <translation type="unfinished"></translation>
+        <translation>Kokeile eri hakusanaa</translation>
     </message>
     <message>
         <source>Search for users</source>
-        <translation type="unfinished"></translation>
+        <translation>Hae käyttäjiä</translation>
     </message>
     <message>
         <source>Enter a name or handle</source>
-        <translation type="unfinished"></translation>
+        <translation>Syötä nimi tai käyttäjänimi</translation>
     </message>
 </context>
 <context>
@@ -362,7 +362,7 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Display</source>
-        <translation>Naytto</translation>
+        <translation>Näyttö</translation>
     </message>
     <message>
         <source>Font Size</source>
@@ -370,7 +370,7 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Sample text at current size</source>
-        <translation>Esimerkkiteksti nykyisella koolla</translation>
+        <translation>Esimerkkiteksti nykyisellä koolla</translation>
     </message>
     <message>
         <source>Open Links in Reader Mode</source>
@@ -378,7 +378,7 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Display articles in a clean reading view</source>
-        <translation>Nayta artikkelit selkeassa lukuasossa</translation>
+        <translation>Näytä artikkelit selkeässä lukuasussa</translation>
     </message>
     <message>
         <source>Account</source>
@@ -410,7 +410,7 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Source Code</source>
-        <translation>Lahdekoodi</translation>
+        <translation>Lähdekoodi</translation>
     </message>
 </context>
 <context>
@@ -421,7 +421,7 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>%1 liked your post</source>
-        <translation>%1 tykkasi julkaisustasi</translation>
+        <translation>%1 tykkäsi julkaisustasi</translation>
     </message>
     <message>
         <source>%1 followed you</source>
@@ -433,7 +433,7 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>replying to @%1</source>
-        <translation>vastaus kayttajalle @%1</translation>
+        <translation>vastaus käyttäjälle @%1</translation>
     </message>
     <message>
         <source>now</source>
@@ -441,11 +441,11 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Unlike</source>
-        <translation>Poista tykkays</translation>
+        <translation>Poista tykkäys</translation>
     </message>
     <message>
         <source>Like</source>
-        <translation>Tykkaa</translation>
+        <translation>Tykkää</translation>
     </message>
     <message>
         <source>Undo repost</source>
@@ -473,13 +473,13 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta paasalasanaa.</trans
     </message>
     <message>
         <source>Thread (%1 posts)</source>
-        <translation type="unfinished"></translation>
+        <translation>Ketju (%1 julkaisua)</translation>
     </message>
     <message numerus="yes">
         <source>%n more post(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n julkaisu lisää</numerusform>
+            <numerusform>%n julkaisua lisää</numerusform>
         </translation>
     </message>
 </context>
