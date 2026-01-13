@@ -10,6 +10,7 @@ var _accessJwt = "";
 var _refreshJwt = "";
 var _did = "";
 var _handle = "";
+var _sessionRefreshed = false;  // Flag to track if session was refreshed during request
 
 // Configuration
 function setHost(host) {
@@ -54,6 +55,24 @@ function getSession() {
         did: _did,
         handle: _handle
     };
+}
+
+// Check if session was refreshed during the last request
+function wasSessionRefreshed() {
+    return _sessionRefreshed;
+}
+
+// Reset the session refresh flag (call after handling the refresh)
+function clearSessionRefreshFlag() {
+    _sessionRefreshed = false;
+}
+
+// Get refreshed session data if refresh occurred, otherwise null
+function getRefreshedSession() {
+    if (_sessionRefreshed) {
+        return getSession();
+    }
+    return null;
 }
 
 // Check if JWT is expired (with 30 second buffer)
@@ -215,7 +234,8 @@ function refreshSession(callback) {
                 try {
                     var response = JSON.parse(xhr.responseText);
                     setSession(response);
-                    console.log("refreshSession: success");
+                    _sessionRefreshed = true;  // Mark that session was refreshed
+                    console.log("refreshSession: success, tokens updated");
                     callback(true);
                 } catch (e) {
                     console.log("Error parsing refresh response:", e);

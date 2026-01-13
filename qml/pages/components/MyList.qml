@@ -195,6 +195,12 @@ SilicaListView {
         }
 
         onMessage: {
+            // Handle session refresh - persist new tokens to storage
+            if (messageObject.refreshedSession) {
+                console.log("Session was refreshed, saving new tokens")
+                Logic.saveSession(messageObject.refreshedSession)
+            }
+
             if (messageObject.error) {
                 if (debug) console.log("Error: " + JSON.stringify(messageObject.error))
                 loadStarted = false

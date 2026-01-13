@@ -12,6 +12,18 @@ var linkColor = "#1d9bf0"; // Default Bluesky blue, overridden by theme
 var knownIdsSet = {};
 var knownIdsCount = 0;
 
+// Helper to send messages with refreshed session data if available
+function sendWorkerMessage(msg) {
+    // Check if session was refreshed during this request
+    var refreshedSession = getRefreshedSession();
+    if (refreshedSession) {
+        msg.refreshedSession = refreshedSession;
+        clearSessionRefreshFlag();
+        console.log("Worker: Including refreshed session in response");
+    }
+    WorkerScript.sendMessage(msg);
+}
+
 // Reorder self-threads so they appear in chronological order (oldest first)
 // The API returns threads in reverse order (newest first), but reading order should be oldest first
 // For threads > 3 posts, collapse middle posts (show first 2, "X more", and last post)
@@ -112,7 +124,7 @@ function reorderThreads(items) {
 // Common feed processing: parse posts, reorder threads, add to model, send response
 function processFeedResponse(msg, response, error) {
     if (error) {
-        WorkerScript.sendMessage({ action: msg.action, success: false, error: error });
+        sendWorkerMessage({ action: msg.action, success: false, error: error });
         return;
     }
 
@@ -134,7 +146,7 @@ function processFeedResponse(msg, response, error) {
         addDataToModel(msg.model, msg.mode, items);
     }
 
-    WorkerScript.sendMessage({
+    sendWorkerMessage({
         action: msg.action,
         success: true,
         cursor: response ? response.cursor : null,
@@ -242,7 +254,7 @@ function handleGetTimeline(msg) {
 function handleGetNotifications(msg) {
     listNotifications(msg.params.cursor, msg.params.limit || 50, function(response, error) {
         if (error) {
-            WorkerScript.sendMessage({ action: msg.action, success: false, error: error });
+            sendWorkerMessage({ action: msg.action, success: false, error: error });
             return;
         }
 
@@ -306,7 +318,7 @@ function finishNotifications(msg, items, response) {
     // This causes race conditions with QML bindings. Instead, send the data back
     // and let QML update the model on the UI thread.
 
-    WorkerScript.sendMessage({
+    sendWorkerMessage({
         action: msg.action,
         success: true,
         cursor: response ? response.cursor : null,
@@ -423,7 +435,7 @@ function createGroupedNotification(notifications, type) {
 function handleGetPostThread(msg) {
     getPostThread(msg.params.uri, msg.params.depth || 10, function(response, error) {
         if (error) {
-            WorkerScript.sendMessage({ action: msg.action, success: false, error: error });
+            sendWorkerMessage({ action: msg.action, success: false, error: error });
             return;
         }
 
@@ -438,7 +450,7 @@ function handleGetPostThread(msg) {
             msg.model.sync();
         }
 
-        WorkerScript.sendMessage({
+        sendWorkerMessage({
             action: msg.action,
             success: true,
             mainPostIndex: thread.mainPostIndex,
@@ -462,12 +474,12 @@ function handleGetPopularFeed(msg) {
 function handleGetProfile(msg) {
     getProfile(msg.params.actor, function(response, error) {
         if (error) {
-            WorkerScript.sendMessage({ action: msg.action, success: false, error: error });
+            sendWorkerMessage({ action: msg.action, success: false, error: error });
             return;
         }
 
         var profile = parseProfile(response);
-        WorkerScript.sendMessage({
+        sendWorkerMessage({
             action: msg.action,
             success: true,
             profile: profile
@@ -478,11 +490,11 @@ function handleGetProfile(msg) {
 function handleCreatePost(msg) {
     createPost(msg.params.text, msg.params.reply, msg.params.quote, function(response, error) {
         if (error) {
-            WorkerScript.sendMessage({ action: msg.action, success: false, error: error });
+            sendWorkerMessage({ action: msg.action, success: false, error: error });
             return;
         }
 
-        WorkerScript.sendMessage({
+        sendWorkerMessage({
             action: msg.action,
             success: true,
             uri: response.uri,
@@ -493,7 +505,7 @@ function handleCreatePost(msg) {
 
 function handleLikePost(msg) {
     likePost(msg.params.uri, msg.params.cid, function(response, error) {
-        WorkerScript.sendMessage({
+        sendWorkerMessage({
             action: msg.action,
             success: !error,
             uri: response ? response.uri : null,
@@ -505,7 +517,7 @@ function handleLikePost(msg) {
 
 function handleUnlikePost(msg) {
     unlikePost(msg.params.likeUri, function(response, error) {
-        WorkerScript.sendMessage({
+        sendWorkerMessage({
             action: msg.action,
             success: !error,
             targetUri: msg.params.targetUri,
@@ -516,7 +528,7 @@ function handleUnlikePost(msg) {
 
 function handleRepost(msg) {
     repost(msg.params.uri, msg.params.cid, function(response, error) {
-        WorkerScript.sendMessage({
+        sendWorkerMessage({
             action: msg.action,
             success: !error,
             uri: response ? response.uri : null,
@@ -528,7 +540,7 @@ function handleRepost(msg) {
 
 function handleUnrepost(msg) {
     unrepost(msg.params.repostUri, function(response, error) {
-        WorkerScript.sendMessage({
+        sendWorkerMessage({
             action: msg.action,
             success: !error,
             targetUri: msg.params.targetUri,
@@ -539,7 +551,7 @@ function handleUnrepost(msg) {
 
 function handleDeletePost(msg) {
     deletePost(msg.params.uri, function(response, error) {
-        WorkerScript.sendMessage({
+        sendWorkerMessage({
             action: msg.action,
             success: !error,
             uri: msg.params.uri,
@@ -944,13 +956,14 @@ function getDate(dateInput) {
     return new Date(ts.getFullYear(), ts.getMonth(), ts.getDate(), 0, 0, 0);
 }
 
-// Add items to model with deduplication
+// Add items to model with deduplication and gap detection
 function addDataToModel(model, mode, items, insertIndex) {
     var length = items.length;
     var addedCount = 0;
 
     if (debug) console.log("addDataToModel: " + length + " items, mode=" + mode + ", knownIds=" + knownIdsCount);
 
+    // No existing items - just add all
     if (knownIdsCount < 1) {
         if (mode === "append") {
             for (var i = 0; i < length; i++) {
@@ -976,9 +989,29 @@ function addDataToModel(model, mode, items, insertIndex) {
         }
         if (debug) console.log("Added " + addedCount + " of " + length + " items");
     } else if (mode === "prepend") {
-        for (var i = length - 1; i >= 0; i--) {
-            if (!knownIdsSet[items[i]["id"]]) {
-                model.insert(0, items[i]);
+        // Gap detection: check if any new items overlap with existing items
+        var hasOverlap = false;
+        for (var j = 0; j < length; j++) {
+            if (knownIdsSet[items[j]["id"]]) {
+                hasOverlap = true;
+                break;
+            }
+        }
+
+        if (!hasOverlap && length > 0) {
+            // Gap detected - new posts don't connect to existing posts
+            // Clear model and start fresh to avoid discontinuous timeline
+            console.log("Gap detected in feed - clearing model and refreshing");
+            model.clear();
+            for (var k = 0; k < length; k++) {
+                model.append(items[k]);
+            }
+        } else {
+            // Normal prepend - add new items at the top
+            for (var i = length - 1; i >= 0; i--) {
+                if (!knownIdsSet[items[i]["id"]]) {
+                    model.insert(0, items[i]);
+                }
             }
         }
     }

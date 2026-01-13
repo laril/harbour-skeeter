@@ -103,9 +103,12 @@ function saveSession(session) {
 
     // Check if account already exists
     var existingIndex = -1;
+    var existingService = "https://bsky.social";
     for (var i = 0; i < conf.accounts.length; i++) {
         if (conf.accounts[i].did === session.did) {
             existingIndex = i;
+            // Preserve existing service URL (for custom PDS users)
+            existingService = conf.accounts[i].service || existingService;
             break;
         }
     }
@@ -115,7 +118,7 @@ function saveSession(session) {
         handle: session.handle,
         accessJwt: session.accessJwt,
         refreshJwt: session.refreshJwt,
-        service: session.service || "https://bsky.social",
+        service: session.service || existingService,
         login: true
     };
 
