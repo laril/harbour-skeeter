@@ -11,9 +11,73 @@ Page {
     property string articleSiteName: ""
     property string articleByline: ""
 
+    // File extensions that are not readable articles
+    property var nonReadableExtensions: [
+        // Images
+        "gif", "jpg", "jpeg", "png", "webp", "svg", "bmp", "ico", "tiff", "tif",
+        // Videos
+        "mp4", "webm", "avi", "mov", "mkv", "m4v", "flv", "wmv",
+        // Audio
+        "mp3", "wav", "ogg", "flac", "aac", "m4a",
+        // Documents (binary)
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp",
+        // Archives
+        "zip", "rar", "7z", "tar", "gz", "bz2",
+        // Other
+        "exe", "dmg", "apk", "ipa", "bin", "iso"
+    ]
+
     Component.onCompleted: {
         console.log("ReaderPage: loaded with url = " + articleUrl)
-        if (articleUrl) fetchArticle()
+        if (articleUrl) {
+            // Check URL extension before fetching - open directly in browser if not readable
+            if (isNonReadableUrl(articleUrl)) {
+                console.log("ReaderPage: Non-readable URL, opening in browser")
+                Qt.openUrlExternally(articleUrl)
+                pageStack.pop()
+            } else {
+                fetchArticle()
+            }
+        }
+    }
+
+    // Check if URL points to a non-readable file type
+    function isNonReadableUrl(url) {
+        // Extract path from URL (remove query string and fragment)
+        var path = url.split("?")[0].split("#")[0].toLowerCase()
+        // Get extension
+        var lastDot = path.lastIndexOf(".")
+        var lastSlash = path.lastIndexOf("/")
+        // Only check extension if dot is after the last slash
+        if (lastDot > lastSlash && lastDot > 0) {
+            var ext = path.substring(lastDot + 1)
+            for (var i = 0; i < nonReadableExtensions.length; i++) {
+                if (ext === nonReadableExtensions[i]) {
+                    console.log("ReaderPage: Non-readable extension detected: " + ext)
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    // Check Content-Type header to determine if content is readable
+    function isReadableContentType(contentType) {
+        if (!contentType) return true  // Assume readable if no header
+        var type = contentType.toLowerCase().split(";")[0].trim()
+        // Readable types
+        if (type.indexOf("text/html") === 0) return true
+        if (type.indexOf("text/plain") === 0) return true
+        if (type.indexOf("application/xhtml") === 0) return true
+        // Non-readable types
+        if (type.indexOf("image/") === 0) return false
+        if (type.indexOf("video/") === 0) return false
+        if (type.indexOf("audio/") === 0) return false
+        if (type.indexOf("application/pdf") === 0) return false
+        if (type.indexOf("application/zip") === 0) return false
+        if (type.indexOf("application/octet-stream") === 0) return false
+        // Default to readable for unknown types
+        return true
     }
 
     function fetchArticle() {
@@ -29,6 +93,15 @@ Page {
             if (http.readyState === 4) {
                 console.log("ReaderPage: Got response, status=" + http.status)
                 if (http.status === 200) {
+                    // Check Content-Type before parsing
+                    var contentType = http.getResponseHeader("Content-Type")
+                    console.log("ReaderPage: Content-Type = " + contentType)
+                    if (!isReadableContentType(contentType)) {
+                        console.log("ReaderPage: Non-readable Content-Type, opening in browser")
+                        Qt.openUrlExternally(articleUrl)
+                        pageStack.pop()
+                        return
+                    }
                     parseArticle(http.responseText)
                 } else if (http.status === 0) {
                     errorMessage = qsTr("Network error - could not connect")
