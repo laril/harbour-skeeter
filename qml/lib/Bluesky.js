@@ -153,7 +153,11 @@ function xrpc(method, endpoint, params, body, callback, skipAuth) {
                 };
 
                 // Handle token expiration - attempt refresh
-                if (xhr.status === 401 && !skipAuth && _refreshJwt) {
+                // Bluesky returns 401 for unauthorized, or 400 with "ExpiredToken" error
+                var isExpiredToken = (xhr.status === 401) ||
+                    (xhr.status === 400 && response && response.error === "ExpiredToken");
+
+                if (isExpiredToken && !skipAuth && _refreshJwt) {
                     console.log("Token expired, attempting refresh...");
                     refreshSession(function(success) {
                         if (success) {
