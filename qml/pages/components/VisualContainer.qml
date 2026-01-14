@@ -19,6 +19,12 @@ BackgroundItem {
     property bool isCollapsed: model && typeof model.is_collapsed === "boolean" && model.is_collapsed
     property int collapsedCount: model && typeof model.collapsed_count === "number" ? model.collapsed_count : 0
 
+    // Local state for like/repost (model updates don't trigger UI bindings)
+    property int localLikeCount: model ? (model.like_count || 0) : 0
+    property int localRepostCount: model ? (model.repost_count || 0) : 0
+    property string localIsLiked: model ? (model.is_liked || "") : ""
+    property string localIsReposted: model ? (model.is_reposted || "") : ""
+
     signal send(string notice)
     signal navigateTo(string link)
 
@@ -502,13 +508,13 @@ BackgroundItem {
 
         MenuItem {
             id: mnuLike
-            text: model && model.is_liked ? qsTr("Unlike") : qsTr("Like")
+            text: localIsLiked ? qsTr("Unlike") : qsTr("Like")
             onClicked: toggleLike()
 
             Icon {
                 id: icLike
-                source: model && model.is_liked ? "image://theme/icon-s-favorite" : "image://theme/icon-s-like"
-                color: model && model.is_liked ? Theme.primaryColor : Theme.highlightColor
+                source: localIsLiked ? "image://theme/icon-s-favorite" : "image://theme/icon-s-like"
+                color: localIsLiked ? Theme.primaryColor : Theme.highlightColor
                 width: Theme.iconSizeSmall
                 height: width
                 anchors {
@@ -519,9 +525,9 @@ BackgroundItem {
             }
 
             Label {
-                text: model && typeof model.like_count !== "undefined" ? model.like_count : 0
+                text: localLikeCount
                 font.pixelSize: Theme.fontSizeSmall
-                color: model && model.is_liked ? Theme.primaryColor : Theme.highlightColor
+                color: localIsLiked ? Theme.primaryColor : Theme.highlightColor
                 anchors {
                     left: icLike.right
                     leftMargin: Theme.paddingMedium
@@ -532,13 +538,13 @@ BackgroundItem {
 
         MenuItem {
             id: mnuRepost
-            text: model && model.is_reposted ? qsTr("Undo repost") : qsTr("Repost")
+            text: localIsReposted ? qsTr("Undo repost") : qsTr("Repost")
             onClicked: toggleRepost()
 
             Icon {
                 id: icRepost
                 source: "image://theme/icon-s-retweet"
-                color: model && model.is_reposted ? Theme.primaryColor : Theme.highlightColor
+                color: localIsReposted ? Theme.primaryColor : Theme.highlightColor
                 width: Theme.iconSizeSmall
                 height: width
                 anchors {
@@ -549,9 +555,9 @@ BackgroundItem {
             }
 
             Label {
-                text: model && typeof model.repost_count !== "undefined" ? model.repost_count : 0
+                text: localRepostCount
                 font.pixelSize: Theme.fontSizeSmall
-                color: model && model.is_reposted ? Theme.primaryColor : Theme.highlightColor
+                color: localIsReposted ? Theme.primaryColor : Theme.highlightColor
                 anchors {
                     left: icRepost.right
                     leftMargin: Theme.paddingMedium
@@ -693,18 +699,18 @@ BackgroundItem {
 
         var worker = Qt.createQmlObject('import QtQuick 2.0; WorkerScript { source: "../../lib/Worker.js" }', delegate)
 
-        if (model.is_liked) {
+        if (localIsLiked) {
             // Unlike
             worker.sendMessage({
                 action: "unlikePost",
                 params: {
-                    likeUri: model.is_liked,
+                    likeUri: localIsLiked,
                     targetUri: model.uri
                 },
                 conf: Logic.conf
             })
-            model.is_liked = ""
-            model.like_count = Math.max(0, (model.like_count || 1) - 1)
+            localIsLiked = ""
+            localLikeCount = Math.max(0, localLikeCount - 1)
         } else {
             // Like
             worker.sendMessage({
@@ -715,13 +721,13 @@ BackgroundItem {
                 },
                 conf: Logic.conf
             })
-            model.is_liked = "pending"
-            model.like_count = (model.like_count || 0) + 1
+            localIsLiked = "pending"
+            localLikeCount = localLikeCount + 1
         }
 
         worker.onMessage = function(msg) {
             if (msg.success && msg.uri) {
-                model.is_liked = msg.uri
+                localIsLiked = msg.uri
             }
             worker.destroy()
         }
@@ -732,18 +738,18 @@ BackgroundItem {
 
         var worker = Qt.createQmlObject('import QtQuick 2.0; WorkerScript { source: "../../lib/Worker.js" }', delegate)
 
-        if (model.is_reposted) {
+        if (localIsReposted) {
             // Unrepost
             worker.sendMessage({
                 action: "unrepost",
                 params: {
-                    repostUri: model.is_reposted,
+                    repostUri: localIsReposted,
                     targetUri: model.uri
                 },
                 conf: Logic.conf
             })
-            model.is_reposted = ""
-            model.repost_count = Math.max(0, (model.repost_count || 1) - 1)
+            localIsReposted = ""
+            localRepostCount = Math.max(0, localRepostCount - 1)
         } else {
             // Repost
             worker.sendMessage({
@@ -754,13 +760,13 @@ BackgroundItem {
                 },
                 conf: Logic.conf
             })
-            model.is_reposted = "pending"
-            model.repost_count = (model.repost_count || 0) + 1
+            localIsReposted = "pending"
+            localRepostCount = localRepostCount + 1
         }
 
         worker.onMessage = function(msg) {
             if (msg.success && msg.uri) {
-                model.is_reposted = msg.uri
+                localIsReposted = msg.uri
             }
             worker.destroy()
         }

@@ -24,6 +24,16 @@ function sendWorkerMessage(msg) {
     WorkerScript.sendMessage(msg);
 }
 
+// Helper to check if a post is a self-reply (same author as parent)
+// Uses the items map to look up parent author if replyContext wasn't available
+function isSelfThread(item, uriToItem) {
+    if (!item.reply_parent_uri) return false;
+    var parent = uriToItem[item.reply_parent_uri];
+    if (!parent) return false;
+    // Check if this post's author is the same as the parent's author
+    return item.author_did === parent.author_did;
+}
+
 // Reorder self-threads so they appear in chronological order (oldest first)
 // The API returns threads in reverse order (newest first), but reading order should be oldest first
 // For threads > 3 posts, collapse middle posts (show first 2, "X more", and last post)
@@ -47,15 +57,15 @@ function reorderThreads(items) {
         // Skip if already processed as part of a thread
         if (processed[item.uri]) continue;
 
-        // Check if this is the LAST post in a self-thread chain (newest)
-        // We look for chains where this post's parent is also in our items
-        if (item.is_self_thread && uriToItem[item.reply_parent_uri]) {
+        // Check if this is part of a self-thread chain
+        // Use isSelfThread helper which checks parent author from our items map
+        if (isSelfThread(item, uriToItem)) {
             // This post is part of a thread - collect the whole chain
             var chain = [];
             var current = item;
 
             // Walk up the chain collecting all posts
-            while (current && current.is_self_thread && uriToItem[current.reply_parent_uri]) {
+            while (current && isSelfThread(current, uriToItem)) {
                 chain.push(current);
                 processed[current.uri] = true;
                 current = uriToItem[current.reply_parent_uri];
