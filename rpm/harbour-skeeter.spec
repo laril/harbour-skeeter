@@ -17,7 +17,7 @@ Summary:    Skeeter
 Version:    0.1.0
 Release:    1
 Group:      Qt/Qt
-License:    GPLv3
+License:    EUPL-1.2
 URL:        https://github.com/user/harbour-skeeter
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5 >= 0.10.9
