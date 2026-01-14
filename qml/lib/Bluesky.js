@@ -536,3 +536,28 @@ function unblockActor(blockUri, callback) {
     var rkey = extractRkey(blockUri);
     deleteRecord("app.bsky.graph.block", rkey, callback);
 }
+
+// Preferences (for saved feeds)
+
+function getPreferences(callback) {
+    get("app.bsky.actor.getPreferences", {}, callback);
+}
+
+// Custom Feed
+
+function getFeed(feedUri, cursor, limit, callback) {
+    var params = {
+        feed: feedUri,
+        limit: limit || 50
+    };
+    if (cursor) {
+        params.cursor = cursor;
+    }
+    get("app.bsky.feed.getFeed", params, callback);
+}
+
+// Feed Generator info
+
+function getFeedGenerator(feedUri, callback) {
+    get("app.bsky.feed.getFeedGenerator", { feed: feedUri }, callback);
+}

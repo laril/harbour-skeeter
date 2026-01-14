@@ -152,6 +152,23 @@ function processFeedResponse(msg, response, error) {
     // Reorder self-threads for proper reading order (oldest first)
     items = reorderThreads(items);
 
+    // If clearFirst is set, return items to main thread for UI-thread model update
+    // (WorkerScript can't safely call model.clear())
+    if (msg.clearFirst) {
+        console.log("processFeedResponse: returning " + items.length + " items for UI-thread update");
+        sendWorkerMessage({
+            action: msg.action,
+            success: true,
+            cursor: response ? response.cursor : null,
+            items: items,  // Send items back for main thread to handle
+            itemsCount: items.length,
+            mode: msg.mode,
+            clearFirst: true
+        });
+        return;
+    }
+
+    // Normal case: add to model in worker
     if (msg.model && items.length) {
         addDataToModel(msg.model, msg.mode, items);
     }
@@ -265,6 +282,15 @@ WorkerScript.onMessage = function(msg) {
         break;
     case "unblockActor":
         handleUnblockActor(msg);
+        break;
+    case "getPreferences":
+        handleGetPreferences(msg);
+        break;
+    case "getFeed":
+        handleGetFeed(msg);
+        break;
+    case "getFeedGenerator":
+        handleGetFeedGenerator(msg);
         break;
     default:
         if (debug) console.log("Unknown action: " + msg.action);
@@ -801,6 +827,121 @@ function handleUnblockActor(msg) {
             success: !error,
             did: msg.params.did,
             error: error
+        });
+    });
+}
+
+function handleGetPreferences(msg) {
+    getPreferences(function(response, error) {
+        if (error) {
+            sendWorkerMessage({
+                action: msg.action,
+                success: false,
+                error: error
+            });
+            return;
+        }
+
+        // Extract saved feeds from preferences
+        var savedFeeds = [];
+        if (response && response.preferences) {
+            for (var i = 0; i < response.preferences.length; i++) {
+                var pref = response.preferences[i];
+                if (pref.$type === 'app.bsky.actor.defs#savedFeedsPrefV2') {
+                    // V2 format: array of {type, value, pinned}
+                    if (pref.items) {
+                        for (var j = 0; j < pref.items.length; j++) {
+                            var item = pref.items[j];
+                            if (item.type === 'feed') {
+                                savedFeeds.push({
+                                    uri: item.value,
+                                    pinned: item.pinned === true
+                                });
+                            }
+                        }
+                    }
+                } else if (pref.$type === 'app.bsky.actor.defs#savedFeedsPref') {
+                    // V1 format: pinned and saved arrays
+                    if (pref.pinned) {
+                        for (var k = 0; k < pref.pinned.length; k++) {
+                            savedFeeds.push({
+                                uri: pref.pinned[k],
+                                pinned: true
+                            });
+                        }
+                    }
+                    if (pref.saved) {
+                        for (var l = 0; l < pref.saved.length; l++) {
+                            // Skip if already in pinned
+                            var alreadyAdded = false;
+                            for (var m = 0; m < savedFeeds.length; m++) {
+                                if (savedFeeds[m].uri === pref.saved[l]) {
+                                    alreadyAdded = true;
+                                    break;
+                                }
+                            }
+                            if (!alreadyAdded) {
+                                savedFeeds.push({
+                                    uri: pref.saved[l],
+                                    pinned: false
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        sendWorkerMessage({
+            action: msg.action,
+            success: true,
+            savedFeeds: savedFeeds
+        });
+    });
+}
+
+function handleGetFeed(msg) {
+    console.log("handleGetFeed: feedUri=" + msg.params.feedUri);
+    getFeed(msg.params.feedUri, msg.params.cursor, msg.params.limit || 50, function(response, error) {
+        console.log("handleGetFeed callback: error=" + (error ? JSON.stringify(error) : "none") + " items=" + (response && response.feed ? response.feed.length : 0));
+        processFeedResponse(msg, response, error);
+    });
+}
+
+function handleGetFeedGenerator(msg) {
+    getFeedGenerator(msg.params.feedUri, function(response, error) {
+        if (error) {
+            sendWorkerMessage({
+                action: msg.action,
+                success: false,
+                error: error
+            });
+            return;
+        }
+
+        var feed = null;
+        if (response && response.view) {
+            var view = response.view;
+            feed = {
+                uri: view.uri,
+                cid: view.cid,
+                did: view.did,
+                displayName: view.displayName || '',
+                description: view.description || '',
+                avatar: loadImages ? (view.avatar || '') : '',
+                likeCount: view.likeCount || 0,
+                creator: view.creator ? {
+                    did: view.creator.did,
+                    handle: view.creator.handle,
+                    displayName: view.creator.displayName || view.creator.handle
+                } : null
+            };
+        }
+
+        sendWorkerMessage({
+            action: msg.action,
+            success: true,
+            feed: feed
         });
     });
 }

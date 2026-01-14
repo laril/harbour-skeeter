@@ -225,6 +225,12 @@ SilicaListView {
                     updateNotificationModel(messageObject.items, messageObject.mode)
                 }
 
+                // Handle feed items when clearFirst was used - update model on UI thread
+                // (WorkerScript can't safely call model.clear())
+                if (messageObject.clearFirst && messageObject.items) {
+                    updateFeedModel(messageObject.items)
+                }
+
                 // Update cursor for pagination
                 if (messageObject.cursor) {
                     cursor = messageObject.cursor
@@ -284,8 +290,8 @@ SilicaListView {
         }
     }
 
-    function loadData(mode) {
-        console.log('loadData called: ' + mode + " in " + title + " workerReady=" + workerReady)
+    function loadData(mode, clearFirst) {
+        console.log('loadData called: ' + mode + " in " + title + " workerReady=" + workerReady + " clearFirst=" + (clearFirst || false))
 
         // Don't send messages before WorkerScript is ready
         if (!workerReady) {
@@ -305,13 +311,15 @@ SilicaListView {
             p.cursor = cursor
         }
 
-        // Collect current IDs for deduplication
-        var ids = []
-        for (var i = 0; i < model.count; i++) {
-            ids.push(model.get(i).id)
-        }
-        if (ids.length > 0) {
-            p.ids = ids
+        // Collect current IDs for deduplication (skip if clearing)
+        if (!clearFirst) {
+            var ids = []
+            for (var i = 0; i < model.count; i++) {
+                ids.push(model.get(i).id)
+            }
+            if (ids.length > 0) {
+                p.ids = ids
+            }
         }
 
         if (mode === "prepend") {
@@ -323,14 +331,34 @@ SilicaListView {
             params: p,
             model: model,
             mode: mode,
+            clearFirst: clearFirst || false,
             conf: Logic.conf
         }
 
         if (type !== "") {
-            console.log(title + " sending message to worker: action=" + type)
+            console.log(title + " sending message to worker: action=" + type + " params=" + JSON.stringify(p) + " clearFirst=" + (clearFirst || false))
             worker.sendMessage(msg)
             console.log(title + " message sent to worker")
         }
+    }
+
+    // Update feed model on UI thread (for feed switching when clearFirst is used)
+    function updateFeedModel(items) {
+        if (!items || items.length === 0) {
+            console.log("updateFeedModel: no items to add")
+            mdl.clear()
+            return
+        }
+
+        console.log("updateFeedModel: clearing and adding " + items.length + " items")
+
+        // Clear and rebuild on UI thread
+        mdl.clear()
+        for (var i = 0; i < items.length; i++) {
+            mdl.append(items[i])
+        }
+
+        console.log("updateFeedModel: model now has " + mdl.count + " items")
     }
 
     // Pending notification items for deferred update

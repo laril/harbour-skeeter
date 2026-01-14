@@ -143,7 +143,15 @@ App passwords can be revoked anytime without changing your main password.</sourc
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Discover</source>
+        <source>Feeds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>What&apos;s Hot</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Feed</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

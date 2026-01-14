@@ -74,6 +74,9 @@ ApplicationWindow {
                         console.log("Failed to load notification preferences, using defaults")
                     }
                 })
+
+                // Fetch saved feeds in background
+                fetchSavedFeeds()
             } else {
                 console.log("No existing session, showing login")
                 pageStack.push(Qt.resolvedUrl("./pages/LoginPage.qml"))
@@ -85,5 +88,112 @@ ApplicationWindow {
 
     Component.onDestruction: {
         Logic.saveData()
+    }
+
+    // Fetch user's saved feeds from preferences
+    function fetchSavedFeeds() {
+        Bluesky.getPreferences(function(response, error) {
+            if (error) {
+                console.log("Failed to load preferences: " + JSON.stringify(error))
+                return
+            }
+
+            var savedFeeds = []
+            if (response && response.preferences) {
+                for (var i = 0; i < response.preferences.length; i++) {
+                    var pref = response.preferences[i]
+                    if (pref.$type === 'app.bsky.actor.defs#savedFeedsPrefV2') {
+                        // V2 format
+                        if (pref.items) {
+                            for (var j = 0; j < pref.items.length; j++) {
+                                var item = pref.items[j]
+                                if (item.type === 'feed') {
+                                    savedFeeds.push({
+                                        uri: item.value,
+                                        pinned: item.pinned === true
+                                    })
+                                }
+                            }
+                        }
+                    } else if (pref.$type === 'app.bsky.actor.defs#savedFeedsPref') {
+                        // V1 format
+                        if (pref.pinned) {
+                            for (var k = 0; k < pref.pinned.length; k++) {
+                                savedFeeds.push({
+                                    uri: pref.pinned[k],
+                                    pinned: true
+                                })
+                            }
+                        }
+                        if (pref.saved) {
+                            for (var l = 0; l < pref.saved.length; l++) {
+                                var alreadyAdded = false
+                                for (var m = 0; m < savedFeeds.length; m++) {
+                                    if (savedFeeds[m].uri === pref.saved[l]) {
+                                        alreadyAdded = true
+                                        break
+                                    }
+                                }
+                                if (!alreadyAdded) {
+                                    savedFeeds.push({
+                                        uri: pref.saved[l],
+                                        pinned: false
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Filter out whats-hot feed (already shown as hard-coded "What's Hot" button)
+            var filteredFeeds = []
+            for (var n = 0; n < savedFeeds.length; n++) {
+                if (savedFeeds[n].uri.indexOf("whats-hot") === -1) {
+                    filteredFeeds.push(savedFeeds[n])
+                }
+            }
+
+            console.log("Saved feeds loaded: " + filteredFeeds.length + " (filtered from " + savedFeeds.length + ")")
+            Logic.conf['savedFeeds'] = filteredFeeds
+
+            // Fetch feed metadata for display names
+            if (filteredFeeds.length > 0) {
+                fetchFeedMetadata(filteredFeeds)
+            }
+        })
+    }
+
+    // Fetch metadata for saved feeds (display names, etc.)
+    function fetchFeedMetadata(feeds) {
+        var feedsWithMeta = []
+        var pending = feeds.length
+
+        for (var i = 0; i < feeds.length; i++) {
+            (function(feed, index) {
+                Bluesky.getFeedGenerator(feed.uri, function(response, error) {
+                    if (!error && response && response.view) {
+                        feedsWithMeta[index] = {
+                            uri: feed.uri,
+                            pinned: feed.pinned,
+                            displayName: response.view.displayName || '',
+                            description: response.view.description || '',
+                            avatar: response.view.avatar || ''
+                        }
+                    } else {
+                        // Keep basic info on error
+                        feedsWithMeta[index] = feed
+                    }
+
+                    pending--
+                    if (pending === 0) {
+                        // All fetched, update config
+                        Logic.conf['savedFeeds'] = feedsWithMeta
+                        console.log("Feed metadata loaded for " + feedsWithMeta.length + " feeds")
+                        Logic.mediator.publish('savedFeedsLoaded', feedsWithMeta)
+                    }
+                })
+            })(feeds[i], i)
+        }
     }
 }

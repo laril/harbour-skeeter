@@ -150,8 +150,16 @@ Sovellussalasanat voi peruuttaa milloin tahansa muuttamatta pääsalasanaa.</tra
         <translation>Ilmoitukset</translation>
     </message>
     <message>
-        <source>Discover</source>
-        <translation>Löydä</translation>
+        <source>Feeds</source>
+        <translation>Syötteet</translation>
+    </message>
+    <message>
+        <source>What&apos;s Hot</source>
+        <translation>Kuumat</translation>
+    </message>
+    <message>
+        <source>Feed</source>
+        <translation>Syöte</translation>
     </message>
 </context>
 <context>
